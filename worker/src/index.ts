@@ -34,7 +34,7 @@ const onError = (err: Error, c: any) => {
 app.onError(onError);
 
 const SPA_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+  "default-src 'self'; script-src 'self' https://static.cloudflareinsights.com/beacon.min.js/; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' https://cloudflareinsights.com/cdn-cgi/rum; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
 /** 统一安全响应头（不覆盖路由自行设置的更严格策略，如 sessionPage 的 nonce CSP） */
 const securityHeaders: MiddlewareHandler = async (c, next) => {
