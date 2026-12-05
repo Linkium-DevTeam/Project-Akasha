@@ -1,82 +1,154 @@
-import { Link } from 'react-router-dom';
+import { Link, useViewTransitionState } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Heart, MapPin } from 'lucide-react';
+import { Check, MapPin } from 'lucide-react';
 import type { Item } from '../types';
 import { STATUS_LABEL, TYPE_LABEL } from '../types';
 import { fmtMoney } from '../hooks';
 
-export default function ItemCard({ item, index = 0 }: { item: Item; index?: number }) {
+interface ItemCardProps {
+  item: Item;
+  index?: number;
+  compact?: boolean;
+  showPrice?: boolean;
+  selectable?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (id: number) => void;
+}
+
+export default function ItemCard({
+  item,
+  index = 0,
+  compact = false,
+  showPrice = false,
+  selectable = false,
+  selected = false,
+  onToggleSelect,
+}: ItemCardProps) {
   const img = item.images[0];
   const palette = img?.palette ?? [];
-  const accent = palette[0] ?? '#5f78f0';
+  const accent = palette[0] ?? 'var(--accent-primary)';
+  const isLcpCandidate = index < 2;
+  const isBelowFold = index >= 6;
+  const to = `/items/${item.id}`;
+  const isTransitioning = useViewTransitionState(to);
+  const serial = `NO.${String(item.id).padStart(4, '0')}`;
 
   return (
-    <motion.div
+    <motion.article
       layout
-      initial={{ opacity: 0, y: 24 }}
+      initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      transition={{ duration: 0.35, delay: Math.min(index * 0.04, 0.4) }}
+      exit={{ opacity: 0, scale: 0.98 }}
+      transition={{ duration: 0.25, delay: Math.min(index * 0.025, 0.25) }}
+      className={`akasha-card akasha-specimen holo-foil ${
+        isBelowFold ? 'deferred-card' : ''
+      } ${selected ? 'ring-2 ring-[var(--accent-primary)]' : ''}`}
     >
-      <Link
-        to={`/items/${item.id}`}
-        className="card-shine glass block overflow-hidden rounded-2xl transition-transform duration-300 hover:-translate-y-1"
-      >
-        <div className="relative" style={{ aspectRatio: img ? `${img.width}/${img.height}` : '3/4' }}>
-          {img ? (
-            <img
-              src={img.thumbUrl} alt={item.name} loading="lazy"
-              className="absolute inset-0 size-full object-cover"
-            />
-          ) : (
-            <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-aether-100 to-fuchsia-50 text-3xl">💠</div>
-          )}
-          <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/45 to-transparent" />
+      {/* Region 1: 原始标本影像（不覆盖商业角标，保持画面纯净） */}
+      {img ? (
+        <img
+          src={img.thumbUrl}
+          alt={item.name}
+          width={img.width}
+          height={img.height}
+          loading={isLcpCandidate ? undefined : 'lazy'}
+          fetchPriority={index === 0 ? 'high' : undefined}
+          decoding="async"
+          style={{
+            aspectRatio: compact ? undefined : `${img.width} / ${img.height}`,
+            viewTransitionName: isTransitioning && !selectable ? 'item-hero' : undefined,
+          }}
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          className="media flex items-center justify-center text-3xl text-[var(--ink-muted)]"
+          style={{ aspectRatio: compact ? undefined : '3 / 4' }}
+        >
+          💠
+        </div>
+      )}
 
-          {item.status !== 'owned' && (
-            <span className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-full bg-white/85 px-2 py-0.5 text-[10px] font-bold text-moe-500 backdrop-blur">
-              {item.status === 'wished' && <Heart size={10} fill="currentColor" />}
-              {STATUS_LABEL[item.status]}
+      {/* Region 2: 档案编目头 + 主链接 */}
+      <header className="flex flex-col gap-1">
+        <div className="flex items-center gap-1.5 font-mono text-[10px] tracking-wider text-[var(--ink-muted)]">
+          {selectable && (
+            <span
+              aria-hidden="true"
+              className={`flex size-4 shrink-0 items-center justify-center rounded border transition ${
+                selected
+                  ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-white'
+                  : 'border-[var(--border-strong)] bg-[var(--surface-inset)] text-transparent'
+              }`}
+            >
+              <Check size={10} strokeWidth={3} />
             </span>
+          )}
+          <span className="archive-serial font-bold">{serial}</span>
+          {item.status !== 'owned' && (
+            <span className="text-[var(--accent-text)]">· {STATUS_LABEL[item.status]}</span>
           )}
           {item.images.length > 1 && (
-            <span className="absolute right-2.5 top-2.5 rounded-full bg-black/45 px-2 py-0.5 text-[10px] font-bold text-white backdrop-blur">
-              1/{item.images.length}
-            </span>
+            <span className="tabular-nums">· {item.images.length}P</span>
           )}
           {palette.length > 0 && (
-            <div className="absolute bottom-2.5 right-2.5 flex gap-1">
+            <span aria-hidden="true" className="ml-auto flex items-center gap-0.5">
               {palette.slice(0, 4).map((c, i) => (
-                <span key={i} className="size-2 rounded-full ring-1 ring-white/70" style={{ background: c }} />
+                <span key={i} className="size-2 rounded-[2px] ring-1 ring-black/10" style={{ background: c }} />
               ))}
-            </div>
+            </span>
           )}
-          <div className="absolute bottom-2.5 left-3 right-14 text-white">
-            <p className="truncate text-[13px] font-bold drop-shadow">{item.name}</p>
-            <p className="truncate text-[11px] opacity-85 drop-shadow">
-              {item.character || item.series || TYPE_LABEL[item.type]}
-            </p>
-          </div>
         </div>
 
-        <div className="flex items-center gap-1.5 px-3 py-2 text-[11px] text-ink-400">
-          <span
-            className="rounded-md px-1.5 py-0.5 font-bold"
-            style={{ background: `${accent}1a`, color: accent }}
-          >
-            {TYPE_LABEL[item.type]}
-          </span>
-          {item.box ? (
-            <span className="flex min-w-0 items-center gap-0.5">
-              <MapPin size={11} className="shrink-0" />
-              <span className="truncate font-mono">{item.box.code}</span>
-            </span>
+        <h2 className="akasha-card-title font-bold leading-snug text-[var(--ink-primary)]">
+          {selectable ? (
+            <button
+              type="button"
+              aria-pressed={selected}
+              onClick={() => onToggleSelect?.(item.id)}
+              className="card-select-hit block w-full truncate text-left"
+            >
+              {item.name}
+            </button>
           ) : (
-            <span className="text-ink-400/70">未入盒</span>
+            <Link to={to} viewTransition className="card-link block truncate">
+              {item.name}
+            </Link>
           )}
-          <span className="ml-auto font-semibold text-ink-600">{fmtMoney(item.price, item.currency)}</span>
-        </div>
-      </Link>
-    </motion.div>
+        </h2>
+      </header>
+
+      {/* Region 3: 所属作品 / 角色 */}
+      <p className="truncate text-xs text-[var(--ink-secondary)]">
+        {item.character || item.series || '独立归档藏品'}
+      </p>
+
+      {/* Region 4: 馆藏索引页脚（类别 + 物理盒位；非市集标价） */}
+      <footer className="flex items-center justify-between gap-2 font-mono text-[10px]">
+        <span
+          className="shrink-0 rounded border px-1.5 py-0.5 font-sans text-[10px] font-semibold"
+          style={{
+            background: `color-mix(in oklab, ${accent} 10%, transparent)`,
+            borderColor: `color-mix(in oklab, ${accent} 24%, transparent)`,
+            color: 'var(--ink-primary)',
+          }}
+        >
+          {TYPE_LABEL[item.type]}
+        </span>
+
+        {showPrice ? (
+          <span className="truncate font-bold text-[var(--ink-secondary)] tabular-nums">
+            {fmtMoney(item.price, item.currency)}
+          </span>
+        ) : item.box ? (
+          <span className="flex min-w-0 items-center gap-1 text-[var(--ink-muted)]">
+            <MapPin size={10} className="shrink-0 text-[var(--accent-primary)]" aria-hidden="true" />
+            <span className="truncate font-semibold tracking-wider text-[var(--ink-primary)]">{item.box.code}</span>
+          </span>
+        ) : (
+          <span className="tracking-wider text-[var(--ink-muted)]">UNFILED</span>
+        )}
+      </footer>
+    </motion.article>
   );
 }

@@ -1,6 +1,17 @@
 @import "tailwindcss";
 
-@theme {
+@custom-variant dark {
+  &:where(:root:has(> head > meta[name="color-scheme"][content="dark"]) *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not(:has(> head > meta[name="color-scheme"][content="light"])) *) {
+      @slot;
+    }
+  }
+}
+
+@theme inline {
   --font-sans: system-ui, -apple-system, "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   --font-mono: ui-monospace, "Cascadia Code", Consolas, "JetBrains Mono", monospace;
 
@@ -8,125 +19,1448 @@
   --color-aether-100: #e0eaff;
   --color-aether-200: #c7d7fe;
   --color-aether-300: #a5bcfc;
-  --color-aether-400: #819af8;
-  --color-aether-500: #5f78f0;
-  --color-aether-600: #4a5ce0;
-  --color-aether-700: #3d48c4;
+  --color-aether-400: var(--aether-400);
+  --color-aether-500: var(--aether-500);
+  --color-aether-600: var(--aether-600);
+  --color-aether-700: var(--aether-700);
   --color-aether-800: #333f9e;
   --color-aether-900: #2e3a7d;
 
   --color-moe-400: #f178b8;
   --color-moe-500: #ec4899;
 
-  --color-ink-900: #1c2333;
-  --color-ink-600: #4a5568;
-  --color-ink-400: #8b95ab;
+  --color-ink-900: var(--ink-primary);
+  --color-ink-600: var(--ink-secondary);
+  --color-ink-400: var(--ink-muted);
 }
 
-html { -webkit-tap-highlight-color: transparent; }
+/* ---------- Top-level @property registrations (animations & masks only; never color tokens) ---------- */
+@property --arc-start {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --arc-end {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --progress-dash-animation {
+  syntax: "*";
+  inherits: false;
+  initial-value: , progress-dash 3s ease-in-out infinite;
+}
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* ---------- Color interpolation & semantic light/dark design tokens ---------- */
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  --in-oklab: ;
+  --in-oklch: ;
+
+  --target-size: 24px;
+
+  /* Raw light/dark token pairs — Museum Ivory & Obsidian Specimen Vault */
+  --canvas-light: #f6f5f0;
+  --canvas-dark: #0c0d11;
+  --bg-grad-1-light: #f6f5f0;
+  --bg-grad-1-dark: #0c0d11;
+  --bg-grad-2-light: #f2f0e8;
+  --bg-grad-2-dark: #101218;
+  --bg-grad-3-light: #f6f5f0;
+  --bg-grad-3-dark: #0c0d11;
+
+  --surface-1-light: color-mix(in oklab, #ffffff 92%, transparent);
+  --surface-1-dark: color-mix(in oklab, #14161c 90%, transparent);
+  --surface-1-stuck-light: color-mix(in oklab, #f6f5f0 94%, transparent);
+  --surface-1-stuck-dark: color-mix(in oklab, #0c0d11 94%, transparent);
+  --surface-2-light: color-mix(in oklab, #ffffff 74%, transparent);
+  --surface-2-dark: color-mix(in oklab, #181b23 78%, transparent);
+  --surface-solid-light: #ffffff;
+  --surface-solid-dark: #14161c;
+  --surface-inset-light: #eeece4;
+  --surface-inset-dark: #1b1e27;
+
+  --border-subtle-light: color-mix(in oklab, #14161b 11%, transparent);
+  --border-subtle-dark: color-mix(in oklab, #ffffff 10%, transparent);
+  --border-strong-light: color-mix(in oklab, #14161b 24%, transparent);
+  --border-strong-dark: color-mix(in oklab, #ffffff 22%, transparent);
+
+  --ink-primary-light: #14161b;
+  --ink-primary-dark: #f3f4f6;
+  --ink-secondary-light: #3f4451;
+  --ink-secondary-dark: #c0c6d4;
+  --ink-muted-light: #5c6270;
+  --ink-muted-dark: #949cad;
+
+  --accent-primary-light: #3b5bdb;
+  --accent-primary-dark: #748ffc;
+  --accent-text-light: #2b44b8;
+  --accent-text-dark: #91a7ff;
+  --aether-400: #5c7cfa;
+  --aether-500: #3b5bdb;
+  --aether-600: #364fc7;
+  --aether-700: #2b44b8;
+  --blob-1-color: #3b5bdb;
+  --blob-2-color: #3b5bdb;
+  --blob-3-color: #3b5bdb;
+  --grad-light-start: #14161b;
+  --grad-light-mid: #14161b;
+  --grad-light-end: #3b5bdb;
+  --grad-dark-start: #f3f4f6;
+  --grad-dark-mid: #f3f4f6;
+  --grad-dark-end: #91a7ff;
+
+  --shadow-card-light:
+    0 1px 2px color-mix(in oklab, #14161b 5%, transparent),
+    0 6px 16px -10px color-mix(in oklab, #14161b 8%, transparent);
+  --shadow-card-dark:
+    0 1px 2px color-mix(in oklab, #000000 35%, transparent),
+    0 8px 20px -10px color-mix(in oklab, #000000 50%, transparent);
+
+  --shadow-elevated-light:
+    0 4px 12px color-mix(in oklab, #14161b 7%, transparent),
+    0 16px 32px -14px color-mix(in oklab, #14161b 14%, transparent);
+  --shadow-elevated-dark:
+    0 6px 16px color-mix(in oklab, #000000 48%, transparent),
+    0 20px 40px -14px color-mix(in oklab, #000000 68%, transparent);
+
+  --blob-opacity-light: 0.09;
+  --blob-opacity-dark: 0.14;
+
+  /* Default (light) + @media fallback for engines without light-dark() */
+  --canvas: var(--canvas-light);
+  --bg-grad-1: var(--bg-grad-1-light);
+  --bg-grad-2: var(--bg-grad-2-light);
+  --bg-grad-3: var(--bg-grad-3-light);
+  --surface-1: var(--surface-1-light);
+  --surface-1-stuck: var(--surface-1-stuck-light);
+  --surface-2: var(--surface-2-light);
+  --surface-solid: var(--surface-solid-light);
+  --surface-inset: var(--surface-inset-light);
+  --border-subtle: var(--border-subtle-light);
+  --border-strong: var(--border-strong-light);
+  --ink-primary: var(--ink-primary-light);
+  --ink-secondary: var(--ink-secondary-light);
+  --ink-muted: var(--ink-muted-light);
+  --accent-primary: var(--accent-primary-light);
+  --accent-text: var(--accent-text-light);
+  --shadow-card: var(--shadow-card-light);
+  --shadow-elevated: var(--shadow-elevated-light);
+  --blob-opacity: var(--blob-opacity-light);
+
+  @media (prefers-color-scheme: dark) {
+    --canvas: var(--canvas-dark);
+    --bg-grad-1: var(--bg-grad-1-dark);
+    --bg-grad-2: var(--bg-grad-2-dark);
+    --bg-grad-3: var(--bg-grad-3-dark);
+    --surface-1: var(--surface-1-dark);
+    --surface-1-stuck: var(--surface-1-stuck-dark);
+    --surface-2: var(--surface-2-dark);
+    --surface-solid: var(--surface-solid-dark);
+    --surface-inset: var(--surface-inset-dark);
+    --border-subtle: var(--border-subtle-dark);
+    --border-strong: var(--border-strong-dark);
+    --ink-primary: var(--ink-primary-dark);
+    --ink-secondary: var(--ink-secondary-dark);
+    --ink-muted: var(--ink-muted-dark);
+    --accent-primary: var(--accent-primary-dark);
+    --accent-text: var(--accent-text-dark);
+    --shadow-card: var(--shadow-card-dark);
+    --shadow-elevated: var(--shadow-elevated-dark);
+    --blob-opacity: var(--blob-opacity-dark);
+  }
+}
+
+/* ---------- 个性化「档案氛围引擎 (Archive Mood)」覆盖 ---------- */
+:root:where([data-accent="sakura"]) {
+  --bg-grad-1-light: #f8f4f5;
+  --bg-grad-1-dark: #100c0e;
+  --bg-grad-2-light: #f4eef0;
+  --bg-grad-2-dark: #141013;
+  --bg-grad-3-light: #f8f4f5;
+  --bg-grad-3-dark: #100c0e;
+  --accent-primary-light: #c2255c;
+  --accent-primary-dark: #f06595;
+  --accent-text-light: #a61e4d;
+  --accent-text-dark: #faa2c1;
+  --aether-400: #f06595;
+  --aether-500: #c2255c;
+  --aether-600: #a61e4d;
+  --aether-700: #911a43;
+  --blob-1-color: #c2255c;
+  --blob-2-color: #c2255c;
+  --blob-3-color: #c2255c;
+  --grad-light-start: #14161b;
+  --grad-light-mid: #14161b;
+  --grad-light-end: #c2255c;
+  --grad-dark-start: #f3f4f6;
+  --grad-dark-mid: #f3f4f6;
+  --grad-dark-end: #faa2c1;
+}
+
+:root:where([data-accent="jade"]) {
+  --bg-grad-1-light: #f4f7f5;
+  --bg-grad-1-dark: #0b100e;
+  --bg-grad-2-light: #ecf2ef;
+  --bg-grad-2-dark: #0e1513;
+  --bg-grad-3-light: #f4f7f5;
+  --bg-grad-3-dark: #0b100e;
+  --accent-primary-light: #087f5b;
+  --accent-primary-dark: #20c997;
+  --accent-text-light: #06694b;
+  --accent-text-dark: #63e6be;
+  --aether-400: #20c997;
+  --aether-500: #087f5b;
+  --aether-600: #06694b;
+  --aether-700: #05563d;
+  --blob-1-color: #087f5b;
+  --blob-2-color: #087f5b;
+  --blob-3-color: #087f5b;
+  --grad-light-start: #14161b;
+  --grad-light-mid: #14161b;
+  --grad-light-end: #087f5b;
+  --grad-dark-start: #f3f4f6;
+  --grad-dark-mid: #f3f4f6;
+  --grad-dark-end: #63e6be;
+}
+
+:root:where([data-accent="amber"]) {
+  --bg-grad-1-light: #f8f6f1;
+  --bg-grad-1-dark: #100e0a;
+  --bg-grad-2-light: #f2eee4;
+  --bg-grad-2-dark: #15120d;
+  --bg-grad-3-light: #f8f6f1;
+  --bg-grad-3-dark: #100e0a;
+  --accent-primary-light: #b45309;
+  --accent-primary-dark: #f59e0b;
+  --accent-text-light: #92400e;
+  --accent-text-dark: #fcd34d;
+  --aether-400: #f59e0b;
+  --aether-500: #b45309;
+  --aether-600: #92400e;
+  --aether-700: #78350f;
+  --blob-1-color: #b45309;
+  --blob-2-color: #b45309;
+  --blob-3-color: #b45309;
+  --grad-light-start: #14161b;
+  --grad-light-mid: #14161b;
+  --grad-light-end: #b45309;
+  --grad-dark-start: #f3f4f6;
+  --grad-dark-mid: #f3f4f6;
+  --grad-dark-end: #fcd34d;
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+    --in-oklch: in oklch;
+  }
+}
+
+@supports (color: light-dark(white, black)) {
+  :root {
+    --canvas: light-dark(var(--canvas-light), var(--canvas-dark));
+    --bg-grad-1: light-dark(var(--bg-grad-1-light), var(--bg-grad-1-dark));
+    --bg-grad-2: light-dark(var(--bg-grad-2-light), var(--bg-grad-2-dark));
+    --bg-grad-3: light-dark(var(--bg-grad-3-light), var(--bg-grad-3-dark));
+    --surface-1: light-dark(var(--surface-1-light), var(--surface-1-dark));
+    --surface-1-stuck: light-dark(var(--surface-1-stuck-light), var(--surface-1-stuck-dark));
+    --surface-2: light-dark(var(--surface-2-light), var(--surface-2-dark));
+    --surface-solid: light-dark(var(--surface-solid-light), var(--surface-solid-dark));
+    --surface-inset: light-dark(var(--surface-inset-light), var(--surface-inset-dark));
+    --border-subtle: light-dark(var(--border-subtle-light), var(--border-subtle-dark));
+    --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+    --ink-primary: light-dark(var(--ink-primary-light), var(--ink-primary-dark));
+    --ink-secondary: light-dark(var(--ink-secondary-light), var(--ink-secondary-dark));
+    --ink-muted: light-dark(var(--ink-muted-light), var(--ink-muted-dark));
+    --accent-primary: light-dark(var(--accent-primary-light), var(--accent-primary-dark));
+    --accent-text: light-dark(var(--accent-text-light), var(--accent-text-dark));
+  }
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  --shadow-card: var(--shadow-card-light);
+  --shadow-elevated: var(--shadow-elevated-light);
+  --blob-opacity: var(--blob-opacity-light);
+}
+
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  --shadow-card: var(--shadow-card-dark);
+  --shadow-elevated: var(--shadow-elevated-dark);
+  --blob-opacity: var(--blob-opacity-dark);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  accent-color: var(--accent-primary);
+  scroll-padding-top: 5.5rem;
+  scroll-padding-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
 
 body {
   font-family: var(--font-sans);
-  color: var(--color-ink-900);
-  background: #eef3ff;
+  line-height: 1.5;
+  overflow-wrap: break-word;
+  color: var(--ink-primary);
+  background: var(--canvas);
   min-height: 100dvh;
 }
 
-::selection { background: color-mix(in srgb, var(--color-aether-500) 25%, transparent); }
+:where(a, code) {
+  overflow-wrap: anywhere;
+}
 
-/* ---------- 玻璃拟态 ---------- */
+h1, h2, h3 {
+  text-wrap: balance;
+}
+
+p, li {
+  text-wrap: pretty;
+}
+
+.page-title {
+  font-size: clamp(1.5rem, 1.15rem + 1.4vw, 2.125rem);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--accent-primary) 26%, transparent);
+}
+
+/* ---------- 无障碍焦点指示器与屏幕阅读器工具 ---------- */
+:where(a:any-link, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  border-radius: 9999px;
+  background: var(--accent-primary);
+  color: #ffffff;
+  padding: 0.5rem 1rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  box-shadow: var(--shadow-elevated);
+}
+
+/* ---------- 自然交互反馈 ---------- */
+.btn-interactive {
+  transition: transform 150ms ease-out, box-shadow 150ms ease-out, background-color 150ms ease-out, filter 150ms ease-out;
+}
+.btn-interactive:active:not(:disabled) {
+  scale: 0.98;
+}
+
+/* ---------- 建筑级标本台面材质 (Museum Specimen Plate) ---------- */
 .glass {
-  background: color-mix(in srgb, #ffffff 62%, transparent);
-  backdrop-filter: blur(18px) saturate(1.5);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  border: 1px solid color-mix(in srgb, #ffffff 65%, transparent);
-  box-shadow: 0 8px 32px -12px color-mix(in srgb, var(--color-aether-700) 18%, transparent);
+  background: var(--surface-1);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
 }
+
 .glass-soft {
-  background: color-mix(in srgb, #ffffff 42%, transparent);
-  backdrop-filter: blur(12px) saturate(1.3);
-  -webkit-backdrop-filter: blur(12px) saturate(1.3);
-  border: 1px solid color-mix(in srgb, #ffffff 55%, transparent);
+  background: var(--surface-2);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--border-subtle);
 }
+
 .glass-dark {
-  background: color-mix(in srgb, #0b1020 55%, transparent);
-  backdrop-filter: blur(16px) saturate(1.2);
-  -webkit-backdrop-filter: blur(16px) saturate(1.2);
-  border: 1px solid color-mix(in srgb, #8fb0ff 22%, transparent);
+  background: color-mix(in oklab, #0c0d11 84%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid color-mix(in oklab, #ffffff 16%, transparent);
 }
 
 .text-gradient {
-  background: linear-gradient(120deg, #4a5ce0 0%, #7c5cf0 55%, #d65cd6 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--ink-primary);
 }
 
-/* ---------- 背景装饰 ---------- */
+/* ---------- 馆藏标本卡矩阵与结构样式 (card + subgrid) ---------- */
+.akasha-specimen-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 0.875rem;
+}
+
+@media (min-width: 640px) {
+  .akasha-specimen-grid {
+    grid-template-columns: repeat(auto-fill, minmax(13.25rem, 1fr));
+    gap: 1.125rem;
+  }
+}
+
+.akasha-card {
+  position: relative;
+  container: akasha-card / inline-size;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.75rem;
+  overflow: hidden;
+  transition: transform 180ms ease-out, box-shadow 180ms ease-out, border-color 180ms ease-out;
+}
+
+.akasha-specimen {
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+}
+
+.akasha-specimen-grid > .akasha-specimen {
+  grid-row: span 4;
+  /* Fallback explicit tracks followed by subgrid row alignment */
+  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+}
+
+.akasha-specimen > img,
+.akasha-specimen > .media {
+  display: block;
+  width: 100%;
+  background: var(--surface-inset);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.akasha-specimen > img {
+  object-fit: cover;
+}
+
+.akasha-specimen-grid .akasha-specimen > img,
+.akasha-specimen-grid .akasha-specimen > .media {
+  aspect-ratio: 4 / 5;
+  height: auto;
+}
+
+.akasha-specimen > header {
+  padding: 0.625rem 0.75rem 0.25rem;
+}
+
+.akasha-specimen > p {
+  padding: 0 0.75rem 0.5rem;
+}
+
+.akasha-specimen > footer {
+  padding: 0.5rem 0.75rem 0.625rem;
+  border-top: 1px solid var(--border-subtle);
+  background: color-mix(in oklab, var(--surface-inset) 50%, var(--surface-solid));
+}
+
+.akasha-card a.card-link::after,
+.akasha-card button.card-select-hit::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.akasha-card:has(a.card-link) :where(a:not(.card-link), button, input, select) {
+  position: relative;
+  z-index: 1;
+}
+
+.akasha-card a.card-link:focus-visible,
+.akasha-card button.card-select-hit:focus-visible {
+  outline: none;
+}
+
+.akasha-card:has(a.card-link:focus-visible),
+.akasha-card:has(button.card-select-hit:focus-visible) {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .akasha-card:has(a.card-link:hover),
+  .akasha-card:has(button.card-select-hit:hover) {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-elevated);
+    border-color: var(--border-strong);
+  }
+}
+
+.akasha-card-title {
+  font-size: 0.875rem;
+}
+
+@container akasha-card (inline-size >= 210px) {
+  .akasha-specimen > header {
+    padding: 0.75rem 0.875rem 0.25rem;
+  }
+  .akasha-specimen > p {
+    padding: 0 0.875rem 0.625rem;
+  }
+  .akasha-specimen > footer {
+    padding: 0.5rem 0.875rem 0.75rem;
+  }
+  .akasha-card-title {
+    font-size: 0.9375rem;
+  }
+}
+
+/* ---------- 独立组件明暗域 ---------- */
+.certificate-paper {
+  color-scheme: only light;
+  --aether-400: #819af8;
+  --aether-500: #5f78f0;
+  --aether-600: #4a5ce0;
+  --aether-700: #3d48c4;
+  background: #ffffff;
+  color: #141b2d;
+  accent-color: #4a5ce0;
+}
+
+.lens-hud {
+  color-scheme: dark;
+  background: #090e1c;
+  color: #e2ecff;
+  accent-color: #819af8;
+}
+
+/* ---------- 原生定制 <select>（渐进增强） ---------- */
+.akasha-select,
+.akasha-select::picker(select) {
+  appearance: base-select;
+}
+
+.akasha-select::picker(select) {
+  border: 1px solid var(--border-strong);
+  border-radius: 0.875rem;
+  background: var(--surface-solid);
+  color: var(--ink-primary);
+  padding: 0.35rem;
+  box-shadow: var(--shadow-elevated);
+}
+
+.akasha-select option {
+  padding: 0.45rem 0.65rem;
+  border-radius: 0.5rem;
+  color: var(--ink-primary);
+}
+
+.akasha-select option:hover {
+  background: var(--surface-inset);
+}
+
+.akasha-select::picker-icon,
+.akasha-select option::checkmark {
+  color: var(--accent-primary);
+}
+
+/* ---------- 原生模态 <dialog> 与顶层过渡 ---------- */
+dialog.akasha-dialog {
+  width: 100%;
+  max-width: 100%;
+  max-height: 92dvh;
+  margin-block: auto 0;
+  margin-inline: auto;
+  padding: 0;
+  border-radius: 1rem 1rem 0 0;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-elevated);
+  color: var(--ink-primary);
+  overflow: hidden;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (min-width: 640px) {
+  dialog.akasha-dialog {
+    margin: auto;
+    border-radius: 1rem;
+    max-width: 28rem;
+  }
+  dialog.akasha-dialog[data-wide="true"] {
+    max-width: 42rem;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.akasha-dialog {
+    transform: translateY(20px) scale(0.98);
+  }
+}
+
+dialog.akasha-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.akasha-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.akasha-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: transparent;
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  transition-property: background-color, backdrop-filter, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.akasha-dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.akasha-dialog[open]:where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.akasha-dialog[open]:where(:not([data-closing])) {
+    transform: translateY(0) scale(1);
+  }
+
+  @starting-style {
+    dialog.akasha-dialog[open]:where(:not([data-closing])) {
+      transform: translateY(20px) scale(0.98);
+    }
+  }
+}
+
+dialog.akasha-dialog[open]:where(:not([data-closing]))::backdrop {
+  background-color: color-mix(in oklab, #0b1024 42%, transparent);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+@starting-style {
+  dialog.akasha-dialog[open]:where(:not([data-closing]))::backdrop {
+    background-color: transparent;
+    backdrop-filter: blur(0px);
+    -webkit-backdrop-filter: blur(0px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.akasha-dialog,
+  dialog.akasha-dialog::backdrop {
+    transition-duration: 0.1s;
+  }
+}
+
+/* ---------- 顶层 Toast 通知（popover="manual"） ---------- */
+.akasha-toast-layer {
+  position: fixed;
+  inset: auto 0 6rem 0;
+  margin: 0;
+  padding: 0 1rem;
+  width: 100%;
+  max-width: 100%;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 90;
+}
+
+@media (min-width: 768px) {
+  .akasha-toast-layer {
+    inset: auto 0 2rem 0;
+  }
+}
+
+.akasha-toast-layer[popover] {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.2s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .akasha-toast-layer[popover] {
+    transform: translateY(10px);
+  }
+}
+
+.akasha-toast-layer[popover]:is(:popover-open, .\:popover-open) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  opacity: 1;
+}
+
+@starting-style {
+  .akasha-toast-layer[popover]:is(:popover-open, .\:popover-open) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .akasha-toast-layer[popover]:is(:popover-open, .\:popover-open) {
+    transform: translateY(0);
+  }
+
+  @starting-style {
+    .akasha-toast-layer[popover]:is(:popover-open, .\:popover-open) {
+      transform: translateY(10px);
+    }
+  }
+}
+
+@supports not selector(:popover-open) {
+  .akasha-toast-layer[popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .akasha-toast-layer[popover] {
+    transition-duration: 0.1s;
+  }
+}
+
+/* ---------- 原生 <progress> 加载指示器（四条浏览器伪元素规则严格分离） ---------- */
+progress.loading-spinner:indeterminate::-webkit-progress-bar {
+  display: none;
+  background: none;
+}
+progress.loading-spinner:indeterminate::-webkit-progress-value {
+  display: none;
+  background: none;
+}
+progress.loading-spinner:indeterminate::-moz-progress-bar {
+  display: none;
+  background: none;
+}
+progress.loading-spinner:indeterminate::slider-fill {
+  display: none;
+  background: none;
+}
+
+@layer components {
+  progress.loading-spinner:indeterminate {
+    --size: 1.25rem;
+    width: var(--size);
+    height: var(--size);
+  }
+}
+
+progress.loading-spinner:indeterminate {
+  --_from: calc(90deg + var(--arc-start, 0deg));
+  --_to: calc(90deg + var(--arc-end, 158deg));
+  --thickness: 2px;
+  --spinner-color: var(--accent-primary);
+  --track-color: color-mix(in oklab, var(--accent-primary) 24%, transparent);
+  --spinner-duration: 1.1s;
+  --_used-spinner-duration: var(--spinner-duration);
+
+  display: inline-block;
+  position: relative;
+  border-radius: 50%;
+  appearance: none;
+  vertical-align: middle;
+  background: conic-gradient(
+      from var(--_from),
+      var(--spinner-color) calc(var(--_to) - var(--_from)),
+      transparent 0
+    )
+    var(--track-color);
+  animation:
+    progress-spin var(--_used-spinner-duration) linear infinite
+    var(--progress-dash-animation, );
+}
+
+@supports (background-clip: border-area) {
+  progress.loading-spinner:indeterminate {
+    background-clip: border-area;
+    border: var(--thickness) solid transparent;
+    background-origin: border-box;
+  }
+}
+
+@supports not (background-clip: border-area) {
+  progress.loading-spinner:indeterminate {
+    --clip-boundary: calc(100% - var(--thickness));
+    mask-image: radial-gradient(
+      farthest-side,
+      transparent var(--clip-boundary),
+      black var(--clip-boundary)
+    );
+    border: 0;
+  }
+}
+
+@media (forced-colors: active) {
+  progress.loading-spinner:indeterminate {
+    forced-color-adjust: none;
+    --spinner-color: CanvasText;
+    --track-color: Canvas;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress.loading-spinner:indeterminate {
+    --_used-spinner-duration: 6s;
+    --progress-dash-animation: ;
+    --arc-end: 158deg;
+  }
+}
+
+@keyframes progress-spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes progress-dash {
+  from {
+    --arc-start: 0deg;
+    --arc-end: 3deg;
+  }
+  50% {
+    --arc-start: 100deg;
+    --arc-end: 358deg;
+  }
+  to {
+    --arc-start: 360deg;
+    --arc-end: 363deg;
+  }
+}
+
+/* ---------- 表单交互校验 (:user-invalid) 与自动增高 ---------- */
+.akasha-field-error {
+  display: none;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #e11d48;
+}
+
+:is(.akasha-field-control:user-invalid, .akasha-field-control.user-invalid-fallback) {
+  border-color: #f43f5e;
+  background-color: color-mix(in oklab, #f43f5e 10%, var(--surface-solid));
+}
+
+:is(.akasha-field-control:user-invalid, .akasha-field-control.user-invalid-fallback) + .akasha-field-error {
+  display: flex;
+}
+
+.akasha-autogrow {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: 3lh;
+  max-block-size: 10lh;
+}
+
+/* ---------- 复制按钮反馈气泡 ---------- */
+.copy-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.copy-btn {
+  min-inline-size: var(--target-size);
+  min-block-size: var(--target-size);
+}
+
+.copy-tip {
+  position: absolute;
+  inset-block-end: calc(100% + 6px);
+  inset-inline-start: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+  border-radius: 9999px;
+  background: var(--ink-primary);
+  color: var(--canvas);
+  padding: 0.125rem 0.5rem;
+  font-size: 0.625rem;
+  font-weight: 700;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.copy-btn[data-copied] + .copy-tip,
+.copy-btn[data-failed] + .copy-tip {
+  opacity: 1;
+}
+
+.copy-btn[data-failed] + .copy-tip {
+  background: #e11d48;
+  color: #ffffff;
+}
+
+/* ---------- 触控友好的悬浮操作按钮 ---------- */
+.thumb-remove-btn {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .thumb-remove-btn {
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+  .group:hover .thumb-remove-btn,
+  .group:focus-within .thumb-remove-btn,
+  .thumb-remove-btn:focus-visible {
+    opacity: 1;
+  }
+}
+
+/* ---------- 离屏内容延迟渲染 ---------- */
+.deferred-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 340px;
+}
+
+.deferred-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 64px;
+}
+
+/* ---------- 吸顶状态感知顶栏 ---------- */
+.site-header-sticky {
+  container-type: scroll-state;
+  container-name: site-header;
+}
+
+.site-header-bar {
+  transition: background-color 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+@container site-header scroll-state(stuck: top) {
+  .site-header-bar {
+    background: var(--surface-1-stuck);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-elevated);
+  }
+}
+
+/* ---------- 横向滚动边缘渐变提示 ---------- */
+.scroll-fade-x {
+  --fade-size: 2.25rem;
+  --fade-dir: right;
+  --fade-start-pos: 0;
+  --fade-end-pos: 100%;
+  scroll-padding-inline: var(--fade-size);
+  mask:
+    linear-gradient(black, black) no-clip subtract,
+    linear-gradient(to var(--fade-dir), black, transparent) var(--fade-start-pos) 0 / var(--fade-start) 100% no-repeat no-clip,
+    linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos) 0 / var(--fade-end) 100% no-repeat no-clip;
+  animation: reveal-fade-start linear both, hide-fade-end linear both;
+  animation-timeline: scroll(self inline);
+  animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+
+  &:dir(rtl) {
+    --fade-dir: left;
+    --fade-start-pos: 100%;
+    --fade-end-pos: 0;
+  }
+}
+
+@keyframes reveal-fade-start {
+  to {
+    --fade-start: var(--fade-size);
+  }
+}
+
+@keyframes hide-fade-end {
+  from {
+    --fade-end: var(--fade-size);
+  }
+}
+
+@supports not (animation-timeline: scroll()) {
+  .scroll-fade-x {
+    animation: none;
+    transition: --fade-start 0.2s, --fade-end 0.2s;
+  }
+  .scroll-fade-x.more-start {
+    --fade-start: var(--fade-size);
+  }
+  .scroll-fade-x.more-end {
+    --fade-end: var(--fade-size);
+  }
+}
+
+/* ---------- 原生 <progress> 容量条（三条规则严格分离） ---------- */
+progress.akasha-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  border-radius: 1e5px;
+  background: var(--surface-inset);
+}
+
+progress.akasha-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.akasha-progress::-webkit-progress-value {
+  background: var(--progress-bar-fill, var(--accent-primary));
+  border-radius: 1e5px;
+  transition: inline-size 0.35s ease-out;
+}
+
+progress.akasha-progress::-moz-progress-bar {
+  background: var(--progress-bar-fill, var(--accent-primary));
+  border-radius: 1e5px;
+  transition: inline-size 0.35s ease-out;
+}
+
+/* ---------- 同文档视图过渡 ---------- */
+::view-transition-old(item-hero),
+::view-transition-new(item-hero) {
+  height: 100%;
+  object-fit: cover;
+  border-radius: 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* ---------- 背景氛围层（馆藏蓝图坐标纸 + 克制顶部漫射光） ---------- */
 .akasha-bg {
-  position: fixed; inset: 0; z-index: -10; overflow: hidden;
-  background: linear-gradient(155deg, #eef4ff 0%, #f3f0ff 42%, #ecfaff 100%);
-}
-.akasha-bg::before {
-  content: ""; position: absolute; inset: 0;
+  position: fixed;
+  inset: 0;
+  z-index: -10;
+  overflow: hidden;
+  background-color: var(--canvas);
   background-image:
-    linear-gradient(color-mix(in srgb, #5f78f0 5%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, #5f78f0 5%, transparent) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, black 30%, transparent 75%);
+    radial-gradient(ellipse 85% 42% at 50% -8%, color-mix(in oklab, var(--accent-primary) 9%, transparent), transparent 72%),
+    radial-gradient(color-mix(in oklab, var(--ink-primary) 8%, transparent) 1px, transparent 1px);
+  background-size: 100% 100%, 28px 28px;
 }
-.akasha-bg .blob { position: absolute; border-radius: 9999px; filter: blur(72px); opacity: 0.5; animation: drift 22s ease-in-out infinite alternate; }
-.akasha-bg .blob-1 { width: 480px; height: 480px; background: #a5bcfc; top: -160px; left: -120px; }
-.akasha-bg .blob-2 { width: 420px; height: 420px; background: #f0abfc; top: 8%; right: -160px; animation-delay: -8s; }
-.akasha-bg .blob-3 { width: 520px; height: 520px; background: #99f6e4; bottom: -220px; left: 28%; animation-delay: -15s; }
-@keyframes drift {
-  from { transform: translate(0, 0) scale(1); }
-  to { transform: translate(48px, -36px) scale(1.12); }
+.akasha-bg .blob {
+  display: none;
 }
 
-/* ---------- Aether Lens ---------- */
+/* ---------- Aether Lens（仅合成层 transform 动画） ---------- */
+.scanline-stage {
+  position: absolute;
+  inset: 12% 8% 14% 8%;
+  pointer-events: none;
+  container-type: size;
+}
 .scanline {
-  position: absolute; left: 8%; right: 8%; height: 2px; top: 12%;
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  height: 2px;
   background: linear-gradient(90deg, transparent, #9ff5ff 30%, #e0fbff 50%, #9ff5ff 70%, transparent);
-  box-shadow: 0 0 18px 4px color-mix(in srgb, #7dd3fc 60%, transparent);
-  animation: scan 2.6s ease-in-out infinite;
+  box-shadow: 0 0 18px 4px color-mix(in oklab, #7dd3fc 60%, transparent);
+  transform: translateY(50cqh);
+  opacity: 0.75;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .scanline {
+    animation: scan 2.6s ease-in-out infinite;
+  }
 }
 @keyframes scan {
-  0%, 100% { top: 12%; opacity: 0.9; }
-  50% { top: 86%; opacity: 0.55; }
+  0%, 100% { transform: translateY(0); opacity: 0.9; }
+  50% { transform: translateY(100cqh); opacity: 0.55; }
 }
-.hud-corner { position: absolute; width: 34px; height: 34px; border: 2.5px solid #bfe9ff; opacity: 0.9; }
-.hud-corner.tl { top: 10px; left: 10px; border-right: 0; border-bottom: 0; border-radius: 10px 0 0 0; }
-.hud-corner.tr { top: 10px; right: 10px; border-left: 0; border-bottom: 0; border-radius: 0 10px 0 0; }
-.hud-corner.bl { bottom: 10px; left: 10px; border-right: 0; border-top: 0; border-radius: 0 0 0 10px; }
-.hud-corner.br { bottom: 10px; right: 10px; border-left: 0; border-top: 0; border-radius: 0 0 10px 0; }
+.hud-corner { position: absolute; width: 32px; height: 32px; border: 2px solid #9be7ff; opacity: 0.88; }
+.hud-corner.tl { top: 12px; left: 12px; border-right: 0; border-bottom: 0; border-radius: 10px 0 0 0; }
+.hud-corner.tr { top: 12px; right: 12px; border-left: 0; border-bottom: 0; border-radius: 0 10px 0 0; }
+.hud-corner.bl { bottom: 12px; left: 12px; border-right: 0; border-top: 0; border-radius: 0 0 0 10px; }
+.hud-corner.br { bottom: 12px; right: 12px; border-left: 0; border-top: 0; border-radius: 0 0 10px 0; }
 
 /* ---------- 视差流光 ---------- */
 .artifact-glare {
-  background: linear-gradient(115deg, transparent 25%, color-mix(in srgb, #ffffff 75%, transparent) 48%, transparent 62%);
+  background: linear-gradient(115deg, transparent 25%, color-mix(in oklab, #ffffff 75%, transparent) 48%, transparent 62%);
   mix-blend-mode: screen;
 }
 
 /* ---------- 藏品卡悬停流光 ---------- */
 .card-shine { position: relative; overflow: hidden; }
 .card-shine::after {
-  content: ""; position: absolute; inset: -60% auto auto -80%;
-  width: 55%; height: 220%;
-  background: linear-gradient(100deg, transparent, color-mix(in srgb, #ffffff 55%, transparent), transparent);
+  content: "";
+  position: absolute;
+  inset: -60% auto auto -80%;
+  width: 55%;
+  height: 220%;
+  background: linear-gradient(100deg, transparent, color-mix(in oklab, #ffffff 42%, transparent), transparent);
   transform: rotate(18deg) translateX(-140%);
-  transition: transform 0.9s ease;
   pointer-events: none;
 }
-.card-shine:hover::after { transform: rotate(18deg) translateX(560%); }
+@media (prefers-reduced-motion: no-preference) {
+  .card-shine::after {
+    transition: transform 0.9s ease;
+  }
+  .card-shine:hover::after { transform: rotate(18deg) translateX(560%); }
+}
+
+/* ---------- 档案印记与微全息镭射层 ---------- */
+.archive-serial {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+
+.holo-foil {
+  position: relative;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .holo-foil::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0;
+    background: conic-gradient(
+      from 125deg at 35% 30%,
+      color-mix(in oklab, var(--accent-primary) 22%, transparent),
+      color-mix(in oklab, #f472b6 18%, transparent),
+      color-mix(in oklab, #38bdf8 20%, transparent),
+      color-mix(in oklab, #34d399 16%, transparent),
+      color-mix(in oklab, var(--accent-primary) 22%, transparent)
+    );
+    mix-blend-mode: soft-light;
+    transition: opacity 0.3s ease;
+  }
+  .holo-foil:hover::before {
+    opacity: 0.72;
+  }
+}
+
+/* ---------- 语义工具栏 (toolbar) ---------- */
+.akasha-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.akasha-toolbar [role="group"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.akasha-toolbar button {
+  min-inline-size: var(--target-size);
+  min-block-size: var(--target-size);
+  border: 1px solid transparent;
+}
+
+.akasha-toolbar button[aria-pressed="true"] {
+  background: var(--surface-solid);
+  color: var(--accent-text);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-card);
+}
+
+.akasha-toolbar [role="separator"] {
+  display: inline-block;
+  block-size: 1.25rem;
+  inline-size: 0;
+  border-inline-start: 1px solid var(--border-strong);
+  margin-inline: 0.125rem;
+}
+
+/* ---------- 语义弹出菜单 (menu + anchor positioning + popover fallback) ---------- */
+.akasha-menu-popover[popover] {
+  border: 1px solid var(--border-strong);
+  border-radius: 0.75rem;
+  background: var(--surface-solid);
+  color: var(--ink-primary);
+  box-shadow: var(--shadow-elevated);
+  padding: 0.375rem;
+  min-inline-size: 12rem;
+  margin: 0;
+}
+
+@supports (position-area: block-end) {
+  .akasha-menu-popover[popover] {
+    inset: auto;
+    position-area: block-end span-inline-start;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    margin-block-start: 0.375rem;
+  }
+}
+
+@supports not (position-area: block-end) {
+  .akasha-menu-popover[popover] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+  }
+}
+
+@supports not selector(:popover-open) {
+  .akasha-menu-popover[popover]:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+.akasha-menu-popover[popover]:is(:popover-open, .\:popover-open) {
+  display: block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .akasha-menu-popover[popover] {
+    opacity: 0;
+    transition: opacity, translate, display, overlay;
+    transition-duration: 0.14s;
+    transition-behavior: allow-discrete;
+  }
+  @supports selector(:popover-open) {
+    .akasha-menu-popover[popover] {
+      translate: 0 -0.25rem;
+    }
+  }
+  .akasha-menu-popover[popover]:is(:popover-open, .\:popover-open) {
+    opacity: 1;
+    translate: 0 0;
+    transition-duration: 0.1s;
+    @starting-style {
+      opacity: 0;
+      translate: 0 -0.25rem;
+    }
+  }
+}
+
+[focusgroup~="menu"] {
+  --menu-icon-size: 1.125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+}
+
+[focusgroup~="menu"] hr {
+  border: 0;
+  border-block-start: 1px solid var(--border-subtle);
+  margin-block: 0.25rem;
+}
+
+[focusgroup~="menu"] button,
+[focusgroup~="menu"] [role="group"] > button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  inline-size: 100%;
+  min-block-size: var(--target-size);
+  padding: 0.45rem 0.625rem;
+  border-radius: 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  text-align: start;
+}
+
+@media (hover: hover) {
+  [focusgroup~="menu"] button:hover {
+    background: var(--surface-inset);
+    color: var(--accent-text);
+  }
+}
+
+[focusgroup~="menu"] button::before {
+  content: "";
+  flex: none;
+  inline-size: var(--menu-icon-size);
+  text-align: center;
+  font-weight: 800;
+  color: var(--accent-primary);
+}
+
+[focusgroup~="menu"] button[aria-checked="true"]::before {
+  content: "✓";
+}
+
+/* ---------- 响应式数据台账表 (responsive-table) ---------- */
+.akasha-table-wrap {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(680px, 75vh);
+  container-type: inline-size;
+  container-name: akasha-table;
+}
+
+.akasha-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.75rem;
+}
+
+.akasha-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--surface-solid);
+}
+
+.akasha-table thead th {
+  border-bottom: 1px solid var(--border-strong);
+  padding: 0.75rem 0.875rem;
+  text-align: start;
+  font-size: 0.6875rem;
+  font-weight: 800;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.akasha-table tbody th,
+.akasha-table tbody td {
+  border-bottom: 1px solid var(--border-subtle);
+  padding: 0.625rem 0.875rem;
+  vertical-align: middle;
+  text-align: start;
+}
+
+.akasha-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background: var(--surface-solid);
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.akasha-table tbody tr:last-child th,
+.akasha-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+@container akasha-table (width < 640px) {
+  .akasha-table,
+  .akasha-table thead,
+  .akasha-table tbody,
+  .akasha-table tr,
+  .akasha-table th,
+  .akasha-table td {
+    display: block;
+  }
+
+  .akasha-table thead {
+    display: none;
+  }
+
+  .akasha-table tbody tr {
+    margin: 0.625rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: 1rem;
+    background: var(--surface-solid);
+    overflow: hidden;
+  }
+
+  .akasha-table tbody th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--surface-inset);
+  }
+
+  .akasha-table tbody td {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0.875rem;
+  }
+
+  .akasha-table tbody td[data-label]::before {
+    content: attr(data-label) "：";
+    font-weight: 700;
+    color: var(--ink-muted);
+    flex-shrink: 0;
+  }
+}
+
+/* ---------- 强制高对比度模式 ---------- */
+@media (forced-colors: active) {
+  .glass,
+  .glass-soft,
+  .akasha-card,
+  .akasha-menu-popover[popover],
+  dialog.akasha-dialog {
+    border: 1px solid CanvasText;
+    box-shadow: none;
+  }
+  .holo-foil::before {
+    display: none;
+  }
+  .akasha-toolbar button {
+    border: 1px solid ButtonText;
+  }
+  .akasha-toolbar button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  [aria-current="page"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
 
 /* ---------- 其他 ---------- */
 .hide-scrollbar::-webkit-scrollbar { display: none; }
 .hide-scrollbar { scrollbar-width: none; }
 
-input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0.55; }
-
 @media print {
-  body { background: #ffffff !important; }
+  body { background: #ffffff !important; color: #141b2d !important; }
   .no-print { display: none !important; }
   .print-sheet { box-shadow: none !important; margin: 0 !important; max-width: 100% !important; border-radius: 0 !important; }
   @page { size: A4; margin: 12mm; }

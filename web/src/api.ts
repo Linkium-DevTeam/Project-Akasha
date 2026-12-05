@@ -25,8 +25,9 @@ export { uploadProcessed };
 export class ApiError extends Error {
   status: number;
   accessRequired: boolean;
-  constructor(status: number, message: string, accessRequired = false) {
-    super(message);
+  constructor(status: number, message: string, accessRequired = false, options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'ApiError';
     this.status = status;
     this.accessRequired = accessRequired;
   }
@@ -56,8 +57,8 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
     res = await fetch(sameOriginUrl(path), { ...init, headers, redirect: isWrite ? 'manual' : 'follow' });
   } catch (e) {
     if (e instanceof ApiError) throw e;
-    if (isWrite) { signalAccessRequired(); throw new ApiError(401, '需要通过 Cloudflare Access 验证写入', true); }
-    throw new ApiError(0, '网络请求失败');
+    if (isWrite) { signalAccessRequired(); throw new ApiError(401, '需要通过 Cloudflare Access 验证写入', true, { cause: e }); }
+    throw new ApiError(0, '网络请求失败', false, { cause: e });
   }
   if (isWrite && res.type === 'opaqueredirect') {
     signalAccessRequired();
@@ -85,7 +86,6 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
   }
   let data: any = null;
   try { data = await res.json(); } catch { /* 空响应 */ }
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? `请求失败（${res.status}）`);
   return data as T;
 }
 

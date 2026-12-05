@@ -1,5 +1,6 @@
 import { Suspense, lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
+import { MotionConfig } from 'framer-motion';
 import Layout from './components/Layout';
 import { ToastProvider, Spinner } from './components/ui';
 import Gallery from './pages/Gallery';
@@ -16,21 +17,23 @@ const Lens = lazy(() => import('./pages/Lens'));
 
 export default function App() {
   return (
-    <ToastProvider>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route path="/" element={<Gallery />} />
-          <Route path="/items/:id" element={<ItemDetail />} />
-          <Route path="/boxes" element={<Boxes />} />
-          <Route path="/boxes/:id" element={<BoxDetail />} />
-          <Route path="/b/:code" element={<BoxByCode />} />
-          <Route path="/lens" element={<Suspense fallback={<div className="flex justify-center py-24"><Spinner className="size-8" /></div>}><Lens /></Suspense>} />
-          <Route path="/cert/:itemId" element={<Certificate />} />
-          <Route path="/chain" element={<ChainPage />} />
-          <Route path="/insights" element={<Insights />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
-    </ToastProvider>
+    <MotionConfig reducedMotion="user">
+      <ToastProvider>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/" element={<Gallery />} />
+            <Route path="/items/:id" element={<ItemDetail />} />
+            <Route path="/boxes" element={<Boxes />} />
+            <Route path="/boxes/:id" element={<BoxDetail />} />
+            <Route path="/b/:code" element={<BoxByCode />} />
+            <Route path="/lens" element={<Suspense fallback={<div className="flex justify-center py-24"><Spinner className="size-8" /></div>}><Lens /></Suspense>} />
+            <Route path="/cert/:itemId" element={<Certificate />} />
+            <Route path="/chain" element={<ChainPage />} />
+            <Route path="/insights" element={<Insights />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </ToastProvider>
+    </MotionConfig>
   );
 }

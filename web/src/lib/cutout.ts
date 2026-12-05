@@ -1,4 +1,5 @@
 import { processImageFile } from './image';
+import { yieldToMain } from './platform';
 
 /**
  * 客户端智能抠图（零依赖）：边缘种子洪泛填充 + 自适应容差 + 边缘羽化。
@@ -20,7 +21,7 @@ export async function cutoutImage(source: Blob): Promise<Blob> {
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     ctx.drawImage(bmp, 0, 0, w, h);
     const img = ctx.getImageData(0, 0, w, h);
-    floodRemoveBackground(img.data, w, h);
+    await floodRemoveBackground(img.data, w, h);
     ctx.putImageData(img, 0, 0);
     return new Promise<Blob>((resolve, reject) =>
       canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('抠图导出失败'))), 'image/webp', 0.86),
@@ -38,7 +39,7 @@ export async function cutoutAndUpload(source: Blob, sortBase: number) {
   return uploadProcessed([processed], sortBase);
 }
 
-function floodRemoveBackground(px: Uint8ClampedArray, w: number, h: number) {
+async function floodRemoveBackground(px: Uint8ClampedArray, w: number, h: number): Promise<void> {
   const idx = (x: number, y: number) => (y * w + x) * 4;
 
   // 背景参考色：8 个边缘采样点（四角内缩 + 四边中点）的中值
@@ -51,7 +52,7 @@ function floodRemoveBackground(px: Uint8ClampedArray, w: number, h: number) {
     const i = idx(sx, sy);
     rs.push(px[i]); gs.push(px[i + 1]); bs.push(px[i + 2]);
   }
-  const median = (a: number[]) => [...a].sort((x, y) => x - y)[a.length >> 1];
+  const median = (a: number[]) => a.toSorted((x, y) => x - y)[a.length >> 1];
   const br = median(rs), bg = median(gs), bb = median(bs);
 
   // 自适应容差：采样点颜色离散度越大（背景不纯），容差越保守
@@ -72,7 +73,13 @@ function floodRemoveBackground(px: Uint8ClampedArray, w: number, h: number) {
     const p = sy * w + sx;
     if (!visited[p] && near(p * 4)) { visited[p] = 1; queue[tail++] = p; }
   }
+
+  let deadline = performance.now() + 50;
   while (head < tail) {
+    if ((head & 4095) === 0 && performance.now() >= deadline) {
+      await yieldToMain();
+      deadline = performance.now() + 50;
+    }
     const p = queue[head++];
     const x = p % w, y = (p / w) | 0;
     const pi = p * 4;
@@ -87,6 +94,10 @@ function floodRemoveBackground(px: Uint8ClampedArray, w: number, h: number) {
   const alpha = new Uint8Array(w * h);
   for (let p = 0; p < w * h; p++) alpha[p] = px[p * 4 + 3];
   for (let y = 1; y < h - 1; y++) {
+    if ((y & 63) === 0 && performance.now() >= deadline) {
+      await yieldToMain();
+      deadline = performance.now() + 50;
+    }
     for (let x = 1; x < w - 1; x++) {
       const p = y * w + x;
       if (alpha[p] === 0) continue;
