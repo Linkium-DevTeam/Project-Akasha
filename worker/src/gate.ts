@@ -59,6 +59,28 @@ export async function verifyAccessJwt(token: string, team: string, aud: string):
 
 const deny = (c: any, msg: string) => c.json({ error: msg, accessRequired: true }, 403);
 
+/**
+ * Fetch Metadata 资源隔离中间件（在鉴权之前拦截可疑跨站请求）：
+ * - 允许 same-origin / none（直接导航或非跨站请求）；
+ * - 允许跨站 GET 导航（如 Cloudflare Access 登录完成后跳回 /api/write/session）；
+ * - 不信任 same-site 子域，其余跨站请求一律 403 并附带 Vary 头防止缓存污染。
+ */
+export const fetchMetadataGuard: MiddlewareHandler = async (c, next) => {
+  c.header('Vary', 'Sec-Fetch-Dest, Sec-Fetch-Mode, Sec-Fetch-Site');
+  const site = c.req.header('Sec-Fetch-Site');
+  if (!site) return next();
+
+  if (site === 'same-origin' || site === 'none') return next();
+
+  const mode = c.req.header('Sec-Fetch-Mode');
+  const dest = c.req.header('Sec-Fetch-Dest') ?? '';
+  if (site === 'cross-site' && mode === 'navigate' && c.req.method === 'GET' && !['object', 'embed'].includes(dest)) {
+    return next();
+  }
+
+  return c.json({ error: '禁止跨站写入请求' }, 403);
+};
+
 export const accessJwtGuard: MiddlewareHandler = async (c, next) => {
   const team = c.env.ACCESS_TEAM_DOMAIN;
   const aud = c.env.ACCESS_AUD;
@@ -82,12 +104,37 @@ export const accessJwtGuard: MiddlewareHandler = async (c, next) => {
  */
 export function sessionPage(url: URL): Response {
   const returnTo = url.searchParams.get('returnTo') ?? '/';
-  const safe = /^\/(?!\/)/.test(returnTo) ? returnTo : '/';
-  const html = `<!doctype html><meta charset="utf-8"><title>Akasha · 验证完成</title>
+  let safe = '/';
+  try {
+    const resolved = new URL(returnTo, url.origin);
+    if (resolved.origin === url.origin && resolved.pathname.startsWith('/')) {
+      safe = `${resolved.pathname}${resolved.search}${resolved.hash}`;
+    }
+  } catch {
+    safe = '/';
+  }
+
+  const nonceBytes = new Uint8Array(16);
+  crypto.getRandomValues(nonceBytes);
+  const nonce = btoa(String.fromCharCode(...nonceBytes));
+  const safeLiteral = JSON.stringify(safe).replace(/</g, '\\u003c');
+
+  const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Akasha · 验证完成</title>
 <body style="font-family:system-ui;display:grid;place-items:center;height:100dvh;margin:0;background:#eef3ff;color:#1c2333">
 <div style="text-align:center"><p style="font-size:40px;margin:0">💠</p>
 <p style="font-weight:700">写入验证完成，正在返回…</p>
 <p style="font-size:12px;color:#8b95ab">该设备 7 天内写入免验证（由 Cloudflare Access 会话保障）</p></div>
-<script>location.replace(${JSON.stringify(safe)});</script>`;
-  return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+<script nonce="${nonce}">location.replace(${safeLiteral});</script></body></html>`;
+  return new Response(html, {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-store',
+      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'`,
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'strict-origin-when-cross-origin',
+      'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    },
+  });
 }

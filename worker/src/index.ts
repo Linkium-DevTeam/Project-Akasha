@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { MiddlewareHandler } from 'hono';
 import { ensureGenesis } from './chain.js';
-import { sessionPage, accessJwtGuard } from './gate.js';
+import { sessionPage, accessJwtGuard, fetchMetadataGuard } from './gate.js';
 import { itemsRoutes } from './routes/items.js';
 import { boxesRoutes } from './routes/boxes.js';
 import { miscRoutes, imageRoutes } from './routes/misc.js';
@@ -33,7 +33,22 @@ const onError = (err: Error, c: any) => {
 };
 app.onError(onError);
 
+const SPA_CSP =
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
+/** 统一安全响应头（不覆盖路由自行设置的更严格策略，如 sessionPage 的 nonce CSP） */
+const securityHeaders: MiddlewareHandler = async (c, next) => {
+  await next();
+  if (!c.res.headers.has('X-Content-Type-Options')) c.res.headers.set('X-Content-Type-Options', 'nosniff');
+  if (!c.res.headers.has('Referrer-Policy')) c.res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (!c.res.headers.has('Cross-Origin-Opener-Policy')) c.res.headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  if (!c.res.headers.has('Cross-Origin-Resource-Policy')) c.res.headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  if (!c.res.headers.has('X-Frame-Options')) c.res.headers.set('X-Frame-Options', 'DENY');
+  if (!c.res.headers.has('Content-Security-Policy')) c.res.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+};
+
 app.use(jsonLogger);
+app.use(securityHeaders);
 
 // 创世区块懒初始化：每个 isolate 只做一次检查（latch 缓存的是全局不变量，非请求态数据）
 let genesisChecked = false;
@@ -57,17 +72,16 @@ api.route('/', chainRoutes);
 api.route('/', miscRoutes);
 
 // 写通道：挂载在同一组路由，writeGate 只放行 /api/write/* 前缀；
-// 生产环境该前缀整体由 Cloudflare Access（路径 /api/write*，会话 1 周）在边缘验证，
-// 并由 accessJwtGuard 直接校验 Access 注入的 JWT（纵深防御：任何未经 Access
-// 保护的入口 —— 例如误开的其他域名 —— 写入都会在这里被拒）
-api.use('/write/*', accessJwtGuard);
+// 先由 fetchMetadataGuard 拦截跨站写请求（在鉴权前拒绝），
+// 再由 accessJwtGuard 直接校验 Access 注入的 JWT（纵深防御）。
+api.use('/write/*', fetchMetadataGuard, accessJwtGuard);
 api.route('/write/items', itemsRoutes);
 api.route('/write/boxes', boxesRoutes);
 api.route('/write', miscRoutes); // /api/write/upload /api/write/ai 之前的通用挂载
 api.route('/write/ai', aiRoutes);
 
-// Access 验证完成的回程：能到达这里说明已通过验证（同样受 JWT 校验保护）
-app.get('/api/write/session', accessJwtGuard, (c) => sessionPage(new URL(c.req.url)));
+// Access 验证完成的回程：允许跨站 GET 导航抵达并受 JWT 校验保护
+app.get('/api/write/session', fetchMetadataGuard, accessJwtGuard, (c) => sessionPage(new URL(c.req.url)));
 
 app.route('/api', api);
 app.route('/', imageRoutes); // /images/:name（R2 直读）
@@ -77,7 +91,16 @@ app.route('/', imageRoutes); // /images/:name（R2 直读）
 app.notFound(async (c) => {
   if (c.req.path.startsWith('/api/')) return c.json({ error: '接口不存在' }, 404);
   if (c.req.path.startsWith('/images/')) return c.text('Not Found', 404);
-  return c.env.ASSETS.fetch(new Request(new URL('/index.html', c.req.url).toString()));
+  const res = await c.env.ASSETS.fetch(new Request(new URL('/index.html', c.req.url).toString()));
+  const headers = new Headers(res.headers);
+  headers.set('Content-Security-Policy', SPA_CSP);
+  headers.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+  headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  headers.set('X-Frame-Options', 'DENY');
+  headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return new Response(res.body, { status: res.status, headers });
 });
 
 export default app;
