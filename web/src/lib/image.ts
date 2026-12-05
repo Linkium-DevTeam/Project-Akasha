@@ -1,8 +1,9 @@
 import { extractPalette } from './palette';
+import { computeDHashFromBitmap } from './vision';
 
 /**
  * 浏览器端图片流水线（Serverless 版）：
- * 原图 → EXIF 摆正 → 长边 1600px WebP 主图 + 640px 缩略图 + 5 色调色板。
+ * 原图 → EXIF 摆正 → 长边 1600px WebP 主图 + 640px 缩略图 + 5 色调色板 + 64-bit dHash 指纹。
  * 压缩发生在用户设备上，Worker 只负责把字节存进 R2 —— 边缘零图片算力。
  */
 export interface ClientImage {
@@ -12,6 +13,7 @@ export interface ClientImage {
   width: number;
   height: number;
   palette: string[];
+  dhash: string;
 }
 
 const FULL_DIM = 1600;
@@ -31,6 +33,7 @@ export async function processImageFile(file: Blob): Promise<ClientImage> {
       width: bmp.width,
       height: bmp.height,
       palette: extractPaletteFrom(bmp),
+      dhash: computeDHashFromBitmap(bmp),
     };
   } finally {
     bmp.close?.();

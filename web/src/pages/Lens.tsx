@@ -2,10 +2,11 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BrowserMultiFormatReader, type Result } from '@zxing/library';
 import {
-  ArrowRight, Flashlight, FlashlightOff, ImageUp, Keyboard, ScanLine,
+  ArrowRight, Camera, Flashlight, FlashlightOff, ImageUp, Keyboard, ScanLine,
 } from 'lucide-react';
 import { api } from '../api';
 import { fmtMoney } from '../hooks';
+import { computeDHashFromBlob, computeDHashFromVideo, findSimilarItems, type DuplicateHit } from '../lib/vision';
 import { TYPE_LABEL } from '../types';
 import type { Item } from '../types';
 import { useToast } from '../components/ui';
@@ -25,6 +26,8 @@ export default function Lens() {
   const [cam, setCam] = useState<CamState>('idle');
   const [manual, setManual] = useState('');
   const [hit, setHit] = useState<{ kind: 'box' | 'item'; text: string; item?: Item } | null>(null);
+  const [dupHits, setDupHits] = useState<DuplicateHit[] | null>(null);
+  const [dupChecking, setDupChecking] = useState(false);
   const [torch, setTorch] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [formBarcode, setFormBarcode] = useState('');
@@ -95,13 +98,45 @@ export default function Lens() {
     }
   };
 
+  const runVisualDuplicateCheck = async (dhash: string) => {
+    if (!dhash) {
+      toast('未能提取当前画面指纹，请重试', 'err');
+      return;
+    }
+    setDupChecking(true);
+    try {
+      const { items } = await api.items.list({});
+      const matched = findSimilarItems(items, { dhashes: [dhash] });
+      setHit(null);
+      setDupHits(matched);
+      if (matched.length === 0) toast('未发现视觉相似藏品 · 可放心收谷 ✦', 'ok');
+    } catch (e) {
+      toast((e as Error).message, 'err');
+    } finally {
+      setDupChecking(false);
+    }
+  };
+
+  const checkLiveFrameDuplicate = async () => {
+    if (!videoRef.current || cam !== 'on') return;
+    const dhash = await computeDHashFromVideo(videoRef.current);
+    await runVisualDuplicateCheck(dhash);
+  };
+
   const decodeFromFile = async (file: File) => {
     const url = URL.createObjectURL(file);
     try {
       const result = await readerRef.current!.decodeFromImageUrl(url);
+      setDupHits(null);
       handleText(result.getText());
     } catch {
-      toast('没能从这张图里读出码', 'err');
+      // 无条码时自动切换为以图防吃重检索
+      try {
+        const dhash = await computeDHashFromBlob(file);
+        await runVisualDuplicateCheck(dhash);
+      } catch {
+        toast('没能从这张图里识别码或指纹', 'err');
+      }
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -153,15 +188,26 @@ export default function Lens() {
         </div>
 
         {cam === 'on' && (
-          <button
-            type="button"
-            onClick={toggleTorch}
-            aria-label={torch ? '关闭闪光灯' : '开启闪光灯'}
-            aria-pressed={torch}
-            className="glass-dark btn-interactive absolute right-4 top-4 flex min-h-10 min-w-10 items-center justify-center rounded-full p-2.5 text-sky-100"
-          >
-            {torch ? <FlashlightOff size={17} aria-hidden="true" /> : <Flashlight size={17} aria-hidden="true" />}
-          </button>
+          <div className="absolute right-4 top-4 flex items-center gap-2">
+            <button
+              type="button"
+              disabled={dupChecking}
+              onClick={checkLiveFrameDuplicate}
+              className="glass-dark btn-interactive flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-sky-100 disabled:opacity-50"
+            >
+              <Camera size={14} aria-hidden="true" />
+              {dupChecking ? '查重中…' : '拍照查重'}
+            </button>
+            <button
+              type="button"
+              onClick={toggleTorch}
+              aria-label={torch ? '关闭闪光灯' : '开启闪光灯'}
+              aria-pressed={torch}
+              className="glass-dark btn-interactive flex min-h-9 min-w-9 items-center justify-center rounded-lg p-2 text-sky-100"
+            >
+              {torch ? <FlashlightOff size={17} aria-hidden="true" /> : <Flashlight size={17} aria-hidden="true" />}
+            </button>
+          </div>
         )}
 
         {(cam === 'denied' || cam === 'unavailable' || cam === 'starting') && (
@@ -178,8 +224,49 @@ export default function Lens() {
           </div>
         )}
 
-        {/* 识别结果浮层 */}
-        <div role="status" className="absolute inset-x-3 bottom-3">
+        {/* 识别结果与防吃重浮层 */}
+        <div role="status" className="absolute inset-x-3 bottom-3 space-y-2">
+          {dupHits !== null && (
+            <div className="glass-dark rounded-xl p-3 text-sky-100">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-mono text-[10px] font-bold tracking-widest text-sky-300">
+                  {dupHits.length ? `DUPLICATE ALERT · 匹配到 ${dupHits.length} 件相似谷子` : 'CLEAR · 库内暂无同图记录'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setDupHits(null)}
+                  className="text-[10px] text-sky-300 hover:underline"
+                >
+                  关闭
+                </button>
+              </div>
+              {dupHits.length > 0 && (
+                <div className="mt-2 space-y-1.5">
+                  {dupHits.slice(0, 3).map(({ item: m, reason }) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => navigate(`/items/${m.id}`)}
+                      className="flex w-full items-center gap-2.5 rounded-lg bg-white/10 px-2.5 py-1.5 text-left hover:bg-white/15"
+                    >
+                      {m.images[0] ? (
+                        <img src={m.images[0].thumbUrl} alt="" width={36} height={36} className="size-9 shrink-0 rounded object-cover" />
+                      ) : (
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded bg-white/10">💠</span>
+                      )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-bold">{m.name}</span>
+                        <span className="block truncate text-[10px] text-sky-200/75">
+                          {reason} · {m.box ? `在 ${m.box.code}` : '未入盒'}
+                        </span>
+                      </span>
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           {hit && (
             hit.kind === 'box' ? (
               <div className="glass-dark rounded-2xl px-4 py-3 text-sky-100">

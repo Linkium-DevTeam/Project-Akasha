@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { one, query, run } from '../db.js';
 import { writeGate } from '../gate.js';
+import { createBox, createItem } from '../services.js';
 
 export const miscRoutes = new Hono<{ Bindings: Env }>();
 
@@ -17,6 +18,7 @@ interface UploadMeta {
   width: number;
   height: number;
   palette: string[];
+  dhash?: string;
 }
 
 miscRoutes.post('/upload', async (c) => {
@@ -59,11 +61,12 @@ miscRoutes.post('/upload', async (c) => {
       c.env.BUCKET.put(thumbKey, thumb, { httpMetadata: { contentType: thumb.type } }),
     ]);
 
+    const dhash = /^[0-9a-f]{16}$/i.test(String(metas[i].dhash ?? '')) ? String(metas[i].dhash).toLowerCase() : '';
     const { lastInsertRowid } = await run(
       c.env.DB,
-      'INSERT INTO images (item_id, file, thumb, width, height, palette, sort, created_at) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO images (item_id, file, thumb, width, height, palette, dhash, sort, created_at) VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?)',
       key, thumbKey, Number(metas[i].width) || 0, Number(metas[i].height) || 0,
-      JSON.stringify(metas[i].palette ?? []), sortBase + i, new Date().toISOString(),
+      JSON.stringify(metas[i].palette ?? []), dhash, sortBase + i, new Date().toISOString(),
     );
     results.push({
       id: lastInsertRowid,
@@ -72,6 +75,7 @@ miscRoutes.post('/upload', async (c) => {
       width: metas[i].width,
       height: metas[i].height,
       palette: metas[i].palette ?? [],
+      dhash,
     });
   }
   return c.json({ images: results }, 201);
@@ -103,13 +107,124 @@ miscRoutes.get('/resolve/:code', async (c) => {
   return c.json({ box });
 });
 
+/* ---------- JSON 备份增量恢复（受 writeGate 保护） ---------- */
+
+miscRoutes.use('/import', writeGate);
+
+miscRoutes.post('/import', async (c) => {
+  const b = await c.req.json<{ boxes?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>> }>().catch(() => ({} as { boxes?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>> }));
+  const rawBoxes = Array.isArray(b.boxes) ? b.boxes.slice(0, 100) : [];
+  const rawItems = Array.isArray(b.items) ? b.items.slice(0, 500) : [];
+
+  const existingBoxes = await query<{ id: number; code: string }>(c.env.DB, 'SELECT id, code FROM boxes');
+  const boxMap = new Map(existingBoxes.map((bx) => [bx.code.toUpperCase(), bx.id]));
+  let importedBoxes = 0;
+
+  for (const bx of rawBoxes) {
+    const code = String(bx.code ?? '').trim().toUpperCase();
+    const name = String(bx.name ?? '').trim();
+    if (!name) continue;
+    if (code && boxMap.has(code)) continue;
+    try {
+      const created = await createBox(c.env, {
+        code: code || undefined,
+        name,
+        location: String(bx.location ?? ''),
+        capacity: Number(bx.capacity ?? 0) || 0,
+        color: String(bx.color ?? '#3b5bdb'),
+      });
+      boxMap.set(String(created.code).toUpperCase(), Number(created.id));
+      importedBoxes++;
+    } catch {
+      // Skip invalid or colliding box codes safely.
+    }
+  }
+
+  const existingItems = await query<{ name: string; series: string; character: string; type: string }>(
+    c.env.DB,
+    'SELECT name, series, character, type FROM items',
+  );
+  const existingKeys = new Set(existingItems.map((it) => `${it.name}|${it.series}|${it.character}|${it.type}`));
+
+  let importedItems = 0;
+  let skippedItems = 0;
+  for (const it of rawItems) {
+    const name = String(it.name ?? '').trim();
+    if (!name) continue;
+    const series = String(it.series ?? '').trim();
+    const character = String(it.character ?? '').trim();
+    const type = String(it.type ?? 'badge');
+    const key = `${name}|${series}|${character}|${type}`;
+    if (existingKeys.has(key)) {
+      skippedItems++;
+      continue;
+    }
+
+    const boxObj = (it.box && typeof it.box === 'object' ? it.box : null) as { code?: string } | null;
+    const targetCode = String(boxObj?.code ?? '').trim().toUpperCase();
+    let boxId = targetCode ? boxMap.get(targetCode) ?? null : null;
+    if (!boxId && boxObj?.code && String((boxObj as any).name ?? '').trim()) {
+      try {
+        const autoBox = await createBox(c.env, {
+          code: targetCode,
+          name: String((boxObj as any).name).trim(),
+          location: String((boxObj as any).location ?? ''),
+          color: String((boxObj as any).color ?? '#3b5bdb'),
+        });
+        boxId = Number(autoBox.id);
+        boxMap.set(targetCode, boxId);
+        importedBoxes++;
+      } catch {
+        boxId = null;
+      }
+    }
+
+    await createItem(c.env, {
+      name,
+      series,
+      character,
+      type,
+      status: String(it.status ?? 'owned'),
+      condition: String(it.condition ?? 'mint'),
+      quantity: Math.max(1, Math.floor(Number(it.quantity ?? 1) || 1)),
+      price: it.price == null ? null : Number(it.price),
+      deposit: it.deposit == null ? null : Number(it.deposit),
+      balance: it.balance == null ? null : Number(it.balance),
+      dueMonth: String(it.dueMonth ?? ''),
+      currency: String(it.currency ?? 'CNY'),
+      purchasedAt: String(it.purchasedAt ?? ''),
+      notes: String(it.notes ?? ''),
+      barcode: String(it.barcode ?? ''),
+      tags: Array.isArray(it.tags) ? it.tags.map((t) => String(t)) : [],
+      boxId,
+      imageIds: [],
+    });
+    existingKeys.add(key);
+    importedItems++;
+  }
+
+  return c.json({ importedBoxes, importedItems, skippedItems }, 201);
+});
+
 /* ---------- 统计 ---------- */
 
 miscRoutes.get('/stats', async (c) => {
   const items = (await one<{ c: number }>(c.env.DB, "SELECT COUNT(*) AS c FROM items WHERE status != 'wished'"))!.c;
+  const totalQty = (await one<{ q: number | null }>(c.env.DB, "SELECT SUM(COALESCE(quantity, 1)) AS q FROM items WHERE status != 'wished'"))?.q ?? 0;
   const boxes = (await one<{ c: number }>(c.env.DB, 'SELECT COUNT(*) AS c FROM boxes'))!.c;
-  const value = (await one<{ v: number | null }>(c.env.DB, "SELECT SUM(price) AS v FROM items WHERE status = 'owned'"))?.v ?? 0;
+  const value = (await one<{ v: number | null }>(c.env.DB, "SELECT SUM(COALESCE(price, 0) * COALESCE(quantity, 1)) AS v FROM items WHERE status = 'owned'"))?.v ?? 0;
+  const orderedCount = (await one<{ c: number }>(c.env.DB, "SELECT COUNT(*) AS c FROM items WHERE status = 'ordered'"))!.c;
+  const pendingBalance = (await one<{ b: number | null }>(c.env.DB, "SELECT SUM(COALESCE(balance, 0) * COALESCE(quantity, 1)) AS b FROM items WHERE status = 'ordered'"))?.b ?? 0;
   const byType = await query<{ type: string; c: number }>(c.env.DB, 'SELECT type, COUNT(*) AS c FROM items GROUP BY type');
   const recent = (await query<{ id: number }>(c.env.DB, 'SELECT id FROM items ORDER BY created_at DESC, id DESC LIMIT 6')).map((r) => r.id);
-  return c.json({ items, boxes, value: value ?? 0, byType: byType.map((r) => ({ type: r.type, count: r.c })), recent });
+  return c.json({
+    items,
+    totalQty: totalQty ?? 0,
+    boxes,
+    value: value ?? 0,
+    orderedCount,
+    pendingBalance: pendingBalance ?? 0,
+    byType: byType.map((r) => ({ type: r.type, count: r.c })),
+    recent,
+  });
 });

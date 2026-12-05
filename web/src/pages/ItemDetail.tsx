@@ -10,11 +10,14 @@ import {
   ChevronRight,
   Gem,
   ImageDown,
+  LayoutGrid,
   LockKeyhole,
   MapPin,
   Maximize2,
+  Minus,
   Package,
   Pencil,
+  Plus,
   Scissors,
   ScrollText,
   Trash2,
@@ -104,7 +107,15 @@ export default function ItemDetail() {
   });
 
   const quickPatch = useMutation({
-    mutationFn: (patch: Partial<{ boxId: number | null; status: ItemStatus }>) => {
+    mutationFn: (patch: Partial<{
+      boxId: number | null;
+      status: ItemStatus;
+      quantity: number;
+      price: number | null;
+      deposit: number | null;
+      balance: number | null;
+      dueMonth: string;
+    }>) => {
       const current = query.data!.item;
       return api.items.update(current.id, buildItemUpdatePayload(current, patch));
     },
@@ -116,6 +127,10 @@ export default function ItemDetail() {
       qc.invalidateQueries({ queryKey: ['chain'] });
       if (vars.boxId !== undefined) {
         toast(vars.boxId ? '已移入新收纳盒 · 链上 MOVE 区块已生成' : '已移出盒子 · 链上 MOVE 区块已生成', 'ok');
+      } else if (vars.status === 'owned' && vars.balance === 0) {
+        toast('已结清尾款转为拥有 · 估值与链上区块已更新 ✦', 'ok');
+      } else if (vars.quantity !== undefined) {
+        toast(`持有数量已更新为 ×${vars.quantity}`, 'ok');
       } else if (vars.status) {
         toast(`状态已更新为「${STATUS_LABEL[vars.status]}」`, 'ok');
       }
@@ -174,6 +189,13 @@ export default function ItemDetail() {
           ← 返回档案目录
         </button>
         <div className="flex flex-wrap items-center gap-2">
+          <Link
+            to={`/atelier?add=${item.id}`}
+            viewTransition
+            className="btn-interactive flex min-h-8 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+          >
+            <LayoutGrid size={13} aria-hidden="true" /> 送去摆阵
+          </Link>
           <button
             type="button"
             onClick={handleDownloadCard}
@@ -334,6 +356,7 @@ export default function ItemDetail() {
               <Tag>{TYPE_LABEL[item.type]}</Tag>
               <Tag color={item.status === 'wished' ? '#c2255c' : item.status === 'sold' ? '#64748b' : '#087f5b'}>{STATUS_LABEL[item.status]}</Tag>
               <Tag color="#b45309">{CONDITION_LABEL[item.condition]}</Tag>
+              {(item.quantity ?? 1) > 1 && <Tag>复数 ×{item.quantity}</Tag>}
               <span className="archive-serial ml-auto rounded border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-2 py-0.5 text-[10px] font-bold text-[var(--ink-muted)]">
                 NO.{String(item.id).padStart(4, '0')}
               </span>
@@ -346,40 +369,69 @@ export default function ItemDetail() {
                 </Link>
               )}
               {item.character && (
-                <Link to={`/?q=${encodeURIComponent(item.character)}`} className="text-[var(--ink-muted)] hover:text-[var(--accent-text)] hover:underline">
-                  ◈ {item.character}
+                <Link to={`/shrines/${encodeURIComponent(item.character)}`} className="text-[var(--ink-muted)] hover:text-[var(--accent-text)] hover:underline">
+                  ◈ {item.character}（神龛）
                 </Link>
               )}
             </p>
 
             {verified && (
-              <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] font-bold text-[var(--ink-muted)]">快捷状态：</span>
-                {(Object.keys(STATUS_LABEL) as ItemStatus[]).map((s) => (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold text-[var(--ink-muted)]">状态：</span>
+                  {(Object.keys(STATUS_LABEL) as ItemStatus[]).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      disabled={quickPatch.isPending}
+                      aria-pressed={item.status === s}
+                      onClick={() => {
+                        if (item.status !== s) quickPatch.mutate({ status: s });
+                      }}
+                      className={`btn-interactive rounded-md border px-2 py-1 text-[11px] font-bold transition ${
+                        item.status === s
+                          ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--canvas)]'
+                          : 'border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                      }`}
+                    >
+                      {STATUS_LABEL[s]}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--surface-inset)] p-0.5">
+                  <span className="px-1.5 text-[10px] font-bold text-[var(--ink-muted)]">数量</span>
                   <button
-                    key={s}
                     type="button"
-                    disabled={quickPatch.isPending}
-                    aria-pressed={item.status === s}
-                    onClick={() => {
-                      if (item.status !== s) quickPatch.mutate({ status: s });
-                    }}
-                    className={`btn-interactive rounded-md border px-2 py-1 text-[11px] font-bold transition ${
-                      item.status === s
-                        ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--canvas)]'
-                        : 'border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
-                    }`}
+                    aria-label="减少持有数量"
+                    disabled={quickPatch.isPending || (item.quantity ?? 1) <= 1}
+                    onClick={() => quickPatch.mutate({ quantity: Math.max(1, (item.quantity ?? 1) - 1) })}
+                    className="flex size-6 items-center justify-center rounded bg-[var(--surface-solid)] text-[var(--ink-primary)] disabled:opacity-40"
                   >
-                    {STATUS_LABEL[s]}
+                    <Minus size={11} aria-hidden="true" />
                   </button>
-                ))}
+                  <span className="min-w-6 text-center font-mono text-xs font-black tabular-nums">{item.quantity ?? 1}</span>
+                  <button
+                    type="button"
+                    aria-label="增加持有数量"
+                    disabled={quickPatch.isPending}
+                    onClick={() => quickPatch.mutate({ quantity: (item.quantity ?? 1) + 1 })}
+                    className="flex size-6 items-center justify-center rounded bg-[var(--surface-solid)] text-[var(--ink-primary)] disabled:opacity-40"
+                  >
+                    <Plus size={11} aria-hidden="true" />
+                  </button>
+                </div>
               </div>
             )}
 
             <dl className="mt-4 grid grid-cols-3 divide-x divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] text-sm">
               <div className="px-3 py-2.5">
-                <dt className="font-mono text-[10px] font-bold text-[var(--ink-muted)]">VALUATION</dt>
-                <dd className="mt-0.5 font-mono font-black text-[var(--ink-primary)] tabular-nums">{fmtMoney(item.price, item.currency)}</dd>
+                <dt className="font-mono text-[10px] font-bold text-[var(--ink-muted)]">
+                  {(item.quantity ?? 1) > 1 ? `VALUATION (×${item.quantity})` : 'VALUATION'}
+                </dt>
+                <dd className="mt-0.5 font-mono font-black text-[var(--ink-primary)] tabular-nums">
+                  {item.price != null ? fmtMoney(item.price * (item.quantity ?? 1), item.currency) : '—'}
+                </dd>
               </div>
               <div className="px-3 py-2.5">
                 <dt className="font-mono text-[10px] font-bold text-[var(--ink-muted)]">ACQUIRED</dt>
@@ -390,6 +442,36 @@ export default function ItemDetail() {
                 <dd className="mt-0.5 font-mono font-bold text-[var(--ink-primary)] tabular-nums">{fmtDate(item.createdAt)}</dd>
               </div>
             </dl>
+
+            {/* 预售定尾款台账卡 */}
+            {item.status === 'ordered' && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/35 bg-amber-500/10 p-3 text-xs">
+                <div className="space-y-0.5">
+                  <p className="font-mono text-[10px] font-bold tracking-wider text-amber-700 dark:text-amber-300">
+                    PREORDER LEDGER · 预售追踪
+                  </p>
+                  <p className="font-mono text-xs font-bold text-[var(--ink-primary)] tabular-nums">
+                    定金 {fmtMoney(item.deposit ?? null, item.currency)} · 待补尾款 {fmtMoney(item.balance ?? null, item.currency)}
+                    {item.dueMonth ? ` · 预计 ${item.dueMonth}` : ''}
+                  </p>
+                </div>
+                {verified && (
+                  <button
+                    type="button"
+                    disabled={quickPatch.isPending}
+                    onClick={() => {
+                      const dep = item.deposit ?? 0;
+                      const bal = item.balance ?? 0;
+                      const mergedPrice = dep + bal > 0 ? dep + bal : item.price;
+                      quickPatch.mutate({ status: 'owned', price: mergedPrice, balance: 0 });
+                    }}
+                    className="btn-interactive rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:brightness-110 disabled:opacity-50"
+                  >
+                    ✓ 补款到货 · 转为拥有
+                  </button>
+                )}
+              </div>
+            )}
 
             {item.barcode && (
               <div className="mt-3 flex items-center gap-2 text-[11px] text-[var(--ink-muted)]">

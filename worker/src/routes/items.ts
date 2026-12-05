@@ -5,18 +5,19 @@ import { createItem, updateItem, deleteItem, type ItemInput } from '../services.
 
 export interface ItemRow {
   id: number; name: string; series: string; character: string; type: string; status: string;
-  condition: string; price: number | null; currency: string; purchased_at: string; notes: string;
-  barcode: string; tags: string; box_id: number | null; created_at: string; updated_at: string;
+  condition: string; quantity?: number; price: number | null; deposit?: number | null;
+  balance?: number | null; due_month?: string; currency: string; purchased_at: string;
+  notes: string; barcode: string; tags: string; box_id: number | null; created_at: string; updated_at: string;
 }
 
 interface ImageRow {
   id: number; item_id: number | null; file: string; thumb: string;
-  width: number; height: number; palette: string; sort: number; created_at: string;
+  width: number; height: number; palette: string; dhash?: string; sort: number; created_at: string;
 }
 
 interface BoxBriefRow { id: number; code: string; name: string; location: string; color: string }
 
-function serializeImage(img: ImageRow) {
+export function serializeImage(img: ImageRow) {
   return {
     id: img.id,
     url: `/images/${img.file}`,
@@ -24,14 +25,20 @@ function serializeImage(img: ImageRow) {
     width: img.width,
     height: img.height,
     palette: JSON.parse(img.palette || '[]') as string[],
+    dhash: img.dhash ?? '',
   };
 }
 
-function serializeItem(item: ItemRow, images: ImageRow[], box: BoxBriefRow | null) {
+export function serializeItem(item: ItemRow, images: ImageRow[], box: BoxBriefRow | null) {
   return {
     id: item.id, name: item.name, series: item.series, character: item.character,
     type: item.type, status: item.status, condition: item.condition,
-    price: item.price, currency: item.currency,
+    quantity: Math.max(1, Number(item.quantity ?? 1) || 1),
+    price: item.price,
+    deposit: item.deposit ?? null,
+    balance: item.balance ?? null,
+    dueMonth: item.due_month ?? '',
+    currency: item.currency,
     purchasedAt: item.purchased_at, notes: item.notes, barcode: item.barcode,
     tags: item.tags ? item.tags.split(',').filter(Boolean) : [],
     boxId: item.box_id, box, images: images.map(serializeImage),
@@ -40,7 +47,7 @@ function serializeItem(item: ItemRow, images: ImageRow[], box: BoxBriefRow | nul
 }
 
 /** 批量取图片与盒子摘要，避免逐行 N+1 查询 */
-async function attachImagesAndBoxes(db: D1Database, items: ItemRow[]) {
+export async function attachImagesAndBoxes(db: D1Database, items: ItemRow[]) {
   const itemIds = items.map((i) => i.id);
   const boxIds = [...new Set(items.map((i) => i.box_id).filter((v): v is number => v != null))];
   if (itemIds.length === 0) return [];
@@ -77,6 +84,8 @@ async function fullItem(env: { DB: D1Database }, id: number) {
 
 type Ctx = Context<{ Bindings: Env }>;
 
+const parseNumOrNull = (v: unknown) => (v === null || v === '' || v === undefined ? null : Number(v));
+
 const parseItemInput = async (c: Ctx): Promise<ItemInput> => {
   const b = await c.req.json();
   return {
@@ -86,7 +95,11 @@ const parseItemInput = async (c: Ctx): Promise<ItemInput> => {
     type: String(b.type ?? 'badge'),
     status: String(b.status ?? 'owned'),
     condition: String(b.condition ?? 'mint'),
-    price: b.price === null || b.price === '' || b.price === undefined ? null : Number(b.price),
+    quantity: Math.max(1, Math.floor(Number(b.quantity ?? 1) || 1)),
+    price: parseNumOrNull(b.price),
+    deposit: parseNumOrNull(b.deposit),
+    balance: parseNumOrNull(b.balance),
+    dueMonth: String(b.dueMonth ?? '').trim(),
     currency: String(b.currency ?? 'CNY'),
     purchasedAt: String(b.purchasedAt ?? ''),
     notes: String(b.notes ?? ''),

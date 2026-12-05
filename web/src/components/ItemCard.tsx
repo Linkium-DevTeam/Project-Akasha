@@ -10,6 +10,7 @@ interface ItemCardProps {
   index?: number;
   compact?: boolean;
   showPrice?: boolean;
+  readOnly?: boolean;
   selectable?: boolean;
   selected?: boolean;
   onToggleSelect?: (id: number) => void;
@@ -20,6 +21,7 @@ export default function ItemCard({
   index = 0,
   compact = false,
   showPrice = false,
+  readOnly = false,
   selectable = false,
   selected = false,
   onToggleSelect,
@@ -85,6 +87,11 @@ export default function ItemCard({
             </span>
           )}
           <span className="archive-serial font-bold">{serial}</span>
+          {(item.quantity ?? 1) > 1 && (
+            <span className="rounded bg-[var(--surface-inset)] px-1 font-bold text-[var(--accent-text)] tabular-nums">
+              ×{item.quantity}
+            </span>
+          )}
           {item.status !== 'owned' && (
             <span className="text-[var(--accent-text)]">· {STATUS_LABEL[item.status]}</span>
           )}
@@ -110,6 +117,8 @@ export default function ItemCard({
             >
               {item.name}
             </button>
+          ) : readOnly ? (
+            <span className="block truncate">{item.name}</span>
           ) : (
             <Link to={to} viewTransition className="card-link block truncate">
               {item.name}
@@ -139,6 +148,11 @@ export default function ItemCard({
         {showPrice ? (
           <span className="truncate font-bold text-[var(--ink-secondary)] tabular-nums">
             {fmtMoney(item.price, item.currency)}
+            {(item.quantity ?? 1) > 1 && item.price != null ? `×${item.quantity}` : ''}
+          </span>
+        ) : item.status === 'ordered' && item.balance != null && item.balance > 0 ? (
+          <span className="truncate font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+            补款 {fmtMoney(item.balance, item.currency)}
           </span>
         ) : item.box ? (
           <span className="flex min-w-0 items-center gap-1 text-[var(--ink-muted)]">

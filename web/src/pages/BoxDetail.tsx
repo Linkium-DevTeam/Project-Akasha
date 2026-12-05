@@ -3,7 +3,7 @@ import type React from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import QRCode from 'qrcode';
-import { Download, Lock, MapPin, Nfc, PackagePlus, Plus, QrCode, Search, ShieldQuestion, Sparkles } from 'lucide-react';
+import { Download, Lock, MapPin, Nfc, PackagePlus, Plus, QrCode, Search, Share2, ShieldQuestion, Sparkles } from 'lucide-react';
 import { api } from '../api';
 import { useVerified } from '../hooks';
 import { buildItemUpdatePayload } from '../lib/export';
@@ -96,6 +96,29 @@ export default function BoxDetail() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['box', id] }),
   });
 
+  const shareBox = useMutation({
+    mutationFn: () => {
+      if (!box) throw new Error('盒子未就绪');
+      return api.shares.create({
+        title: `${box.name} · 收纳盒特展`,
+        kind: 'box',
+        targetRef: box.code,
+        showPrice: false,
+      });
+    },
+    onSuccess: async (res) => {
+      qc.invalidateQueries({ queryKey: ['shares'] });
+      const url = `${location.origin}/s/${res.share.token}`;
+      try {
+        await navigator.clipboard.writeText(url);
+        toast(`收纳盒分享链接已复制：/s/${res.share.token}`, 'ok');
+      } catch {
+        toast(`分享链接已生成：/s/${res.share.token}`, 'ok');
+      }
+    },
+    onError: (e: Error) => toast(e.message, 'err'),
+  });
+
   /** Soul Bind：把盒码 URL 写入 NFC 标签 */
   const bindNfc = async () => {
     if (!('NDEFReader' in window)) { toast('此设备/浏览器不支持 Web NFC（需要 Android Chrome）', 'err'); return; }
@@ -132,13 +155,23 @@ export default function BoxDetail() {
           ← 收纳盒索引
         </button>
         {verified && (
-          <button
-            type="button"
-            onClick={() => setBoxFormOpen(true)}
-            className="btn-interactive min-h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
-          >
-            编辑盒子
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={shareBox.isPending}
+              onClick={() => shareBox.mutate()}
+              className="btn-interactive flex min-h-8 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-bold text-[var(--accent-text)] hover:border-[var(--border-strong)] disabled:opacity-50"
+            >
+              <Share2 size={13} aria-hidden="true" /> 分享此盒
+            </button>
+            <button
+              type="button"
+              onClick={() => setBoxFormOpen(true)}
+              className="btn-interactive min-h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-solid)] px-3 py-1.5 text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+            >
+              编辑盒子
+            </button>
+          </div>
         )}
       </div>
 

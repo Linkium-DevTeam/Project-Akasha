@@ -8,7 +8,11 @@ export interface ItemInput {
   type?: string;
   status?: string;
   condition?: string;
+  quantity?: number;
   price?: number | null;
+  deposit?: number | null;
+  balance?: number | null;
+  dueMonth?: string;
   currency?: string;
   purchasedAt?: string;
   notes?: string;
@@ -58,6 +62,7 @@ const itemSnapshot = (item: Record<string, any>, boxCode: string | null, imageCo
   type: item.type,
   status: item.status,
   condition: item.condition,
+  quantity: Math.max(1, Number(item.quantity ?? 1) || 1),
   price: item.price ?? null,
   currency: item.currency,
   box: boxCode,
@@ -73,14 +78,16 @@ async function linkImages(db: D1Database, itemId: number, imageIds: number[]) {
 
 export async function createItem(env: Env, input: ItemInput): Promise<Record<string, any>> {
   const ts = now();
+  const qty = Math.max(1, Math.floor(Number(input.quantity ?? 1) || 1));
   const res = await env.DB.prepare(
-    `INSERT INTO items (name, series, character, type, status, condition, price, currency, purchased_at, notes, barcode, tags, box_id, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO items (name, series, character, type, status, condition, quantity, price, deposit, balance, due_month, currency, purchased_at, notes, barcode, tags, box_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     input.name,
     input.series ?? '', input.character ?? '', input.type ?? 'badge',
     input.status ?? 'owned', input.condition ?? 'mint',
-    input.price ?? null, input.currency ?? 'CNY',
+    qty, input.price ?? null, input.deposit ?? null, input.balance ?? null, input.dueMonth ?? '',
+    input.currency ?? 'CNY',
     input.purchasedAt ?? '', input.notes ?? '', input.barcode ?? '',
     (input.tags ?? []).join(','), input.boxId ?? null, ts, ts,
   ).run();
@@ -99,14 +106,16 @@ export async function createItem(env: Env, input: ItemInput): Promise<Record<str
 export async function updateItem(env: Env, id: number, input: ItemInput): Promise<Record<string, any> | undefined> {
   const prev = await env.DB.prepare('SELECT box_id FROM items WHERE id = ?').bind(id).first<{ box_id: number | null }>();
   if (!prev) return undefined;
+  const qty = Math.max(1, Math.floor(Number(input.quantity ?? 1) || 1));
   await env.DB.prepare(
-    `UPDATE items SET name = ?, series = ?, character = ?, type = ?, status = ?, condition = ?, price = ?, currency = ?,
+    `UPDATE items SET name = ?, series = ?, character = ?, type = ?, status = ?, condition = ?, quantity = ?, price = ?, deposit = ?, balance = ?, due_month = ?, currency = ?,
      purchased_at = ?, notes = ?, barcode = ?, tags = ?, box_id = ?, updated_at = ? WHERE id = ?`,
   ).bind(
     input.name,
     input.series ?? '', input.character ?? '', input.type ?? 'badge',
     input.status ?? 'owned', input.condition ?? 'mint',
-    input.price ?? null, input.currency ?? 'CNY',
+    qty, input.price ?? null, input.deposit ?? null, input.balance ?? null, input.dueMonth ?? '',
+    input.currency ?? 'CNY',
     input.purchasedAt ?? '', input.notes ?? '', input.barcode ?? '',
     (input.tags ?? []).join(','), input.boxId ?? null, now(), id,
   ).run();

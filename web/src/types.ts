@@ -9,6 +9,7 @@ export interface ItemImage {
   width: number;
   height: number;
   palette: string[];
+  dhash?: string;
 }
 
 export interface BoxBrief {
@@ -27,7 +28,11 @@ export interface Item {
   type: ItemType;
   status: ItemStatus;
   condition: ItemCondition;
+  quantity: number;
   price: number | null;
+  deposit?: number | null;
+  balance?: number | null;
+  dueMonth?: string;
   currency: string;
   purchasedAt: string;
   notes: string;
@@ -87,10 +92,66 @@ export interface Certificate {
 
 export interface Stats {
   items: number;
+  totalQty?: number;
   boxes: number;
   value: number;
+  orderedCount?: number;
+  pendingBalance?: number;
   byType: Array<{ type: string; count: number }>;
   recent: number[];
+}
+
+export type AtelierPreset = 'a3-itabag' | 'tote-bag' | 'round-acrylic' | 'shrine-stage';
+
+export interface AtelierPlacement {
+  uid: string;
+  itemId: number;
+  imgUrl: string;
+  label: string;
+  x: number;
+  y: number;
+  size: number;
+  rotation: number;
+  shape: 'raw' | 'circle' | 'rounded';
+  zIndex: number;
+}
+
+export interface AtelierLayout {
+  id: number;
+  name: string;
+  preset: AtelierPreset;
+  canvasW: number;
+  canvasH: number;
+  bgColor: string;
+  placements: AtelierPlacement[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ShareKind = 'shrine' | 'box' | 'atelier' | 'custom';
+
+export interface ShareRecord {
+  id: number;
+  token: string;
+  title: string;
+  kind: ShareKind;
+  targetRef: string;
+  showPrice: boolean;
+  revoked: boolean;
+  createdAt: string;
+}
+
+export interface SharedShowcasePayload {
+  share: {
+    title: string;
+    kind: ShareKind;
+    targetRef: string;
+    showPrice: boolean;
+    createdAt: string;
+  };
+  box: Box | null;
+  layout: AtelierLayout | null;
+  items: Item[];
 }
 
 export const TYPE_LABEL: Record<ItemType, string> = {

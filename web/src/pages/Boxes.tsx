@@ -1,12 +1,13 @@
 import { useEffect, useId, useMemo, useState, type CSSProperties } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, Lock, MapPin, Plus, Search } from 'lucide-react';
+import { Archive, Lock, MapPin, Plus, Printer, Search } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { api } from '../api';
 import { useVerified } from '../hooks';
 import type { Box } from '../types';
 import BoxForm from '../components/BoxForm';
+import { BoxStickerModal, StickerPrintPortal } from '../components/BoxStickerPrint';
 import { ConfirmDialog, EmptyState, Spinner, useToast } from '../components/ui';
 
 type BoxSort = 'default' | 'count' | 'fill';
@@ -20,6 +21,9 @@ export default function Boxes() {
   const [deleting, setDeleting] = useState<Box | null>(null);
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<BoxSort>('default');
+  const [printOpen, setPrintOpen] = useState(false);
+  const [printIds, setPrintIds] = useState<Set<number>>(new Set());
+  const [printDensity, setPrintDensity] = useState<'2x4' | '3x5'>('2x4');
   const searchId = useId();
   const { verified } = useVerified();
 
@@ -59,7 +63,13 @@ export default function Boxes() {
   });
 
   return (
-    <div className="space-y-5">
+    <>
+      <StickerPrintPortal
+        boxes={query.data?.boxes ?? []}
+        selectedIds={printIds}
+        density={printDensity}
+      />
+      <div className={`space-y-5 ${printOpen ? 'no-print' : ''}`}>
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
         <div>
           <p className="font-mono text-[10px] font-bold tracking-[0.22em] text-[var(--accent-text)]">
@@ -73,13 +83,27 @@ export default function Boxes() {
           </h1>
           <p className="mt-1 text-xs text-[var(--ink-muted)]">每只物理收纳盒配发专属盒码 —— 打印贴纸或写入 NFC，透镜一扫直达。</p>
         </div>
-        <button
-          type="button"
-          onClick={() => { setEditing(undefined); setFormOpen(true); }}
-          className="btn-interactive flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-white shadow-xs hover:brightness-110"
-        >
-          <Plus size={14} aria-hidden="true" /> 新建盒子
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {Boolean(query.data?.boxes.length) && (
+            <button
+              type="button"
+              onClick={() => {
+                setPrintIds(new Set((query.data?.boxes ?? []).map((b) => b.id)));
+                setPrintOpen(true);
+              }}
+              className="btn-interactive flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-solid)] px-3.5 py-2 text-xs font-bold text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+            >
+              <Printer size={14} aria-hidden="true" /> A4 贴纸排版
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => { setEditing(undefined); setFormOpen(true); }}
+            className="btn-interactive flex min-h-9 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-xs font-bold text-white shadow-xs hover:brightness-110"
+          >
+            <Plus size={14} aria-hidden="true" /> 新建盒子
+          </button>
+        </div>
       </div>
 
       {Boolean(query.data?.boxes.length) && (
@@ -230,6 +254,15 @@ export default function Boxes() {
       )}
 
       <BoxForm open={formOpen} onClose={() => setFormOpen(false)} initial={editing} />
+      <BoxStickerModal
+        open={printOpen}
+        onClose={() => setPrintOpen(false)}
+        boxes={query.data?.boxes ?? []}
+        selectedIds={printIds}
+        setSelectedIds={setPrintIds}
+        density={printDensity}
+        setDensity={setPrintDensity}
+      />
       <ConfirmDialog
         open={deleting !== null}
         title="删除收纳盒"
@@ -243,6 +276,7 @@ export default function Boxes() {
         }}
         onCancel={() => setDeleting(null)}
       />
-    </div>
+      </div>
+    </>
   );
 }

@@ -1,18 +1,35 @@
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Boxes, ChartPie, Gem, LockKeyhole, Moon, Palette, ScanLine, ScrollText, Search, Sun } from 'lucide-react';
+import {
+  Boxes,
+  ChartPie,
+  Crown,
+  Gem,
+  LayoutGrid,
+  LockKeyhole,
+  Moon,
+  Palette,
+  ScanLine,
+  ScrollText,
+  Search,
+  Share2,
+  Sun,
+} from 'lucide-react';
 import { Modal, useToast } from './ui';
 import { api } from '../api';
-import { attachMenuPopoverBehavior } from '../lib/platform';
+import { attachMenuPopoverBehavior, attachScrollFadeFallback } from '../lib/platform';
 import { ACCENT_MOODS, useAccentMood, useColorScheme } from '../lib/theme';
 import CommandPalette from './CommandPalette';
 
 const NAV = [
   { to: '/', label: '藏品馆', icon: Gem, end: true },
   { to: '/boxes', label: '收纳盒', icon: Boxes },
+  { to: '/shrines', label: '角色墙', icon: Crown },
+  { to: '/atelier', label: '摆阵', icon: LayoutGrid },
   { to: '/lens', label: '透镜', icon: ScanLine },
   { to: '/insights', label: '洞察', icon: ChartPie },
   { to: '/chain', label: '链账本', icon: ScrollText },
+  { to: '/shares', label: '分享', icon: Share2 },
 ];
 
 const ROUTE_TITLES: Array<[RegExp, string]> = [
@@ -20,6 +37,9 @@ const ROUTE_TITLES: Array<[RegExp, string]> = [
   [/^\/items\//, '藏品详情 | Project Akasha'],
   [/^\/boxes\/.+/, '收纳盒详情 | Project Akasha'],
   [/^\/boxes$/, '收纳盒 | Project Akasha'],
+  [/^\/shrines/, '角色神龛 | Project Akasha'],
+  [/^\/atelier$/, '摆阵画布 | Project Akasha'],
+  [/^\/shares$/, '分享与备份 | Project Akasha'],
   [/^\/b\//, '盒码解析 | Project Akasha'],
   [/^\/lens$/, '透镜扫码 | Project Akasha'],
   [/^\/cert\//, '数字确权证书 | Project Akasha'],
@@ -57,6 +77,7 @@ export default function Layout() {
   const hasNavigatedRef = useRef(false);
   const moodBtnRef = useRef<HTMLButtonElement>(null);
   const moodMenuRef = useRef<HTMLDivElement>(null);
+  const mobileNavRef = useRef<HTMLDivElement>(null);
   const { scheme, toggle } = useColorScheme();
   const { accent, setAccent } = useAccentMood();
   const toast = useToast();
@@ -64,6 +85,11 @@ export default function Layout() {
   useEffect(() => {
     if (!moodBtnRef.current || !moodMenuRef.current) return;
     return attachMenuPopoverBehavior(moodBtnRef.current, moodMenuRef.current);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileNavRef.current) return;
+    return attachScrollFadeFallback(mobileNavRef.current);
   }, []);
 
   useEffect(() => {
@@ -104,12 +130,12 @@ export default function Layout() {
             </span>
           </NavLink>
 
-          <nav aria-label="主菜单" className="ml-auto hidden items-center gap-0.5 md:flex">
+          <nav aria-label="主菜单" className="ml-auto hidden items-center gap-0.5 lg:flex">
             {NAV.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to} to={to} end={end} viewTransition
                 className={({ isActive }) =>
-                  `btn-interactive relative flex min-h-8 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  `btn-interactive relative flex min-h-8 items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
                     isActive
                       ? 'border border-[var(--border-strong)] bg-[var(--surface-solid)] text-[var(--ink-primary)] shadow-xs'
                       : 'border border-transparent text-[var(--ink-muted)] hover:bg-[var(--surface-inset)] hover:text-[var(--ink-primary)]'
@@ -203,17 +229,20 @@ export default function Layout() {
         <Outlet />
       </main>
 
-      {/* 底部导航（移动端边到边建筑式底栏） */}
+      {/* 底部导航（移动端横向可滚动建筑式底栏，直接容纳全站入口） */}
       <nav
         aria-label="移动快捷栏"
-        className="no-print fixed inset-x-0 bottom-0 z-50 border-t border-[var(--border-subtle)] bg-[var(--surface-1-stuck)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-md md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-50 border-t border-[var(--border-subtle)] bg-[var(--surface-1-stuck)] pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-md lg:hidden"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5">
+        <div
+          ref={mobileNavRef}
+          className="hide-scrollbar scroll-fade-x mx-auto flex max-w-2xl items-stretch overflow-x-auto px-2"
+        >
           {NAV.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to} to={to} end={end} viewTransition
               className={({ isActive }) =>
-                `relative flex min-h-13 flex-col items-center justify-center gap-0.5 border-t-2 text-[10px] font-semibold transition ${
+                `relative flex min-h-13 min-w-15 shrink-0 flex-1 flex-col items-center justify-center gap-0.5 border-t-2 px-2 text-[10px] font-semibold transition ${
                   isActive
                     ? 'border-[var(--accent-primary)] text-[var(--ink-primary)]'
                     : 'border-transparent text-[var(--ink-muted)]'

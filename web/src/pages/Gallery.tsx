@@ -10,6 +10,7 @@ import {
   MapPin,
   MoreVertical,
   PackageCheck,
+  Palette,
   Plus,
   RotateCcw,
   Rows3,
@@ -26,6 +27,7 @@ import {
   attachToolbarFocusgroupFallback,
 } from '../lib/platform';
 import { buildItemUpdatePayload, exportItemsCsv, exportItemsJson } from '../lib/export';
+import { SPECTRUM_SWATCHES, minPaletteDistance } from '../lib/vision';
 import type { Item, ItemType, ItemStatus } from '../types';
 import { STATUS_LABEL, TYPE_LABEL } from '../types';
 import ItemCard from '../components/ItemCard';
@@ -107,6 +109,7 @@ export default function Gallery() {
   const type = params.get('type') ?? '';
   const status = params.get('status') ?? '';
   const sort = params.get('sort') ?? 'new';
+  const colorFilter = params.get('color') ?? '';
   const unboxedOnly = params.get('box') === 'unboxed';
 
   const search = useDebounced(q, 280);
@@ -125,14 +128,25 @@ export default function Gallery() {
 
   const items = useQuery({ queryKey: ['items', query], queryFn: () => api.items.list(query) });
   const stats = useQuery({ queryKey: ['stats'], queryFn: api.stats });
-  const boxes = useQuery({ queryKey: ['boxes'], queryFn: api.boxes.list, enabled: batchMode });
+  const boxes = useQuery({ queryKey: ['boxes'], queryFn: api.boxes.list });
 
   const visibleItems = useMemo(() => {
-    const list = items.data?.items ?? [];
-    return unboxedOnly ? list.filter((it) => !it.box) : list;
-  }, [items.data, unboxedOnly]);
+    let list = items.data?.items ?? [];
+    if (unboxedOnly) list = list.filter((it) => !it.box);
+    if (colorFilter) {
+      list = list
+        .map((it) => ({
+          item: it,
+          dist: minPaletteDistance(it.images[0]?.palette ?? [], colorFilter),
+        }))
+        .filter((x) => x.dist <= 155)
+        .toSorted((a, b) => a.dist - b.dist)
+        .map((x) => x.item);
+    }
+    return list;
+  }, [items.data, unboxedOnly, colorFilter]);
 
-  const hasFilters = Boolean(q || type || status || unboxedOnly);
+  const hasFilters = Boolean(q || type || status || unboxedOnly || colorFilter);
 
   const seed = useMutation({
     mutationFn: seedDemoData,
@@ -243,7 +257,14 @@ export default function Gallery() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 md:justify-end">
           <dl className="grid grid-cols-3 divide-x divide-[var(--border-subtle)] rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-solid)]">
-            <LedgerStat label="SPECIMENS" value={`${stats.data?.items ?? '—'} 件`} />
+            <LedgerStat
+              label="SPECIMENS"
+              value={stats.data
+                ? stats.data.totalQty && stats.data.totalQty > stats.data.items
+                  ? `${stats.data.items} 款 (${stats.data.totalQty})`
+                  : `${stats.data.items} 件`
+                : '—'}
+            />
             <LedgerStat label="SHRINES" value={`${stats.data?.boxes ?? '—'} 盒`} />
             <LedgerStat label="VALUATION" value={stats.data ? fmtMoney(stats.data.value) : '—'} />
           </dl>
@@ -444,12 +465,12 @@ export default function Gallery() {
                         toast('当前没有可导出的藏品', 'info');
                         return;
                       }
-                      exportItemsJson(visibleItems);
-                      toast(`已导出 ${visibleItems.length} 条 JSON 备份`, 'ok');
+                      exportItemsJson(visibleItems, undefined, boxes.data?.boxes);
+                      toast(`已导出 ${visibleItems.length} 条 JSON 完整备份`, 'ok');
                     }}
                   >
                     <Download size={13} aria-hidden="true" />
-                    <span>导出当前 JSON</span>
+                    <span>导出完整 JSON</span>
                   </button>
                   <hr />
                   <button
@@ -463,6 +484,45 @@ export default function Gallery() {
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* 主色系吸色选谷条 */}
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-solid)] px-3 py-1.5">
+          <span className="flex items-center gap-1 font-mono text-[10px] font-bold tracking-wider text-[var(--ink-muted)]">
+            <Palette size={12} aria-hidden="true" /> PIGMENT
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {SPECTRUM_SWATCHES.map((sw) => {
+              const active = colorFilter.toLowerCase() === sw.hex.toLowerCase();
+              return (
+                <button
+                  key={sw.id}
+                  type="button"
+                  aria-pressed={active}
+                  aria-label={`按${sw.label}色系筛选`}
+                  title={`${sw.label}色系`}
+                  onClick={() => set('color', active ? '' : sw.hex)}
+                  className={`btn-interactive flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold transition ${
+                    active
+                      ? 'border-[var(--ink-primary)] bg-[var(--ink-primary)] text-[var(--canvas)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--surface-inset)] text-[var(--ink-secondary)] hover:border-[var(--border-strong)]'
+                  }`}
+                >
+                  <span aria-hidden="true" className="size-2.5 rounded-[2px] ring-1 ring-black/15" style={{ background: sw.hex }} />
+                  <span>{sw.label}</span>
+                </button>
+              );
+            })}
+            {colorFilter && (
+              <button
+                type="button"
+                onClick={() => set('color', '')}
+                className="text-[11px] font-semibold text-[var(--accent-text)] hover:underline"
+              >
+                清除色系
+              </button>
+            )}
           </div>
         </div>
       </search>

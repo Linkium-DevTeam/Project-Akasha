@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { Navigate, RouterProvider, createBrowserRouter, isRouteErrorResponse, useRouteError } from 'react-router-dom';
+import { Navigate, Outlet, RouterProvider, createBrowserRouter, isRouteErrorResponse, useRouteError } from 'react-router-dom';
 import { MotionConfig } from 'framer-motion';
 import Layout from './components/Layout';
 import { ToastProvider, Spinner } from './components/ui';
@@ -11,15 +11,19 @@ import BoxByCode from './pages/BoxByCode';
 import Certificate from './pages/Certificate';
 import ChainPage from './pages/ChainPage';
 import Insights from './pages/Insights';
+import Shrines from './pages/Shrines';
+import Shares from './pages/Shares';
+import SharedView from './pages/SharedView';
 
-// ZXing 扫码库体积大，仅透镜页需要 —— 单独分包，按需加载
+// 体积较大的交互画布与扫码库单独分包，按需加载
 const Lens = lazy(() => import('./pages/Lens'));
+const Atelier = lazy(() => import('./pages/Atelier'));
 
-function RootShell() {
+function RootProviders() {
   return (
     <MotionConfig reducedMotion="user">
       <ToastProvider>
-        <Layout />
+        <Outlet />
       </ToastProvider>
     </MotionConfig>
   );
@@ -51,28 +55,36 @@ function RouteErrorFallback() {
   );
 }
 
+const loadingFallback = <div className="flex justify-center py-24"><Spinner className="size-8" /></div>;
+
 const router = createBrowserRouter([
   {
-    element: <RootShell />,
+    element: <RootProviders />,
     errorElement: <RouteErrorFallback />,
     children: [
-      { path: '/', element: <Gallery /> },
-      { path: '/items/:id', element: <ItemDetail /> },
-      { path: '/boxes', element: <Boxes /> },
-      { path: '/boxes/:id', element: <BoxDetail /> },
-      { path: '/b/:code', element: <BoxByCode /> },
       {
-        path: '/lens',
-        element: (
-          <Suspense fallback={<div className="flex justify-center py-24"><Spinner className="size-8" /></div>}>
-            <Lens />
-          </Suspense>
-        ),
+        path: '/s/:token',
+        element: <SharedView />,
       },
-      { path: '/cert/:itemId', element: <Certificate /> },
-      { path: '/chain', element: <ChainPage /> },
-      { path: '/insights', element: <Insights /> },
-      { path: '*', element: <Navigate to="/" replace /> },
+      {
+        element: <Layout />,
+        children: [
+          { path: '/', element: <Gallery /> },
+          { path: '/items/:id', element: <ItemDetail /> },
+          { path: '/boxes', element: <Boxes /> },
+          { path: '/boxes/:id', element: <BoxDetail /> },
+          { path: '/b/:code', element: <BoxByCode /> },
+          { path: '/shrines', element: <Shrines /> },
+          { path: '/shrines/:name', element: <Shrines /> },
+          { path: '/atelier', element: <Suspense fallback={loadingFallback}><Atelier /></Suspense> },
+          { path: '/lens', element: <Suspense fallback={loadingFallback}><Lens /></Suspense> },
+          { path: '/cert/:itemId', element: <Certificate /> },
+          { path: '/chain', element: <ChainPage /> },
+          { path: '/insights', element: <Insights /> },
+          { path: '/shares', element: <Shares /> },
+          { path: '*', element: <Navigate to="/" replace /> },
+        ],
+      },
     ],
   },
 ]);

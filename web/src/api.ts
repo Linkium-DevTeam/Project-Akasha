@@ -1,4 +1,4 @@
-import type { Block, Box, Certificate, Item, Stats } from './types';
+import type { AtelierLayout, Block, Box, Certificate, Item, ShareKind, ShareRecord, SharedShowcasePayload, Stats } from './types';
 import { processImageFile, type ClientImage } from './lib/image';
 
 export interface UploadedImage {
@@ -8,11 +8,17 @@ export interface UploadedImage {
   width: number;
   height: number;
   palette: string[];
+  dhash?: string;
 }
 
 async function uploadProcessed(images: ClientImage[], sortBase = 0) {
   const fd = new FormData();
-  const meta = images.map((p) => ({ width: p.width, height: p.height, palette: p.palette }));
+  const meta = images.map((p) => ({
+    width: p.width,
+    height: p.height,
+    palette: p.palette,
+    dhash: p.dhash ?? '',
+  }));
   for (let i = 0; i < images.length; i++) {
     fd.append(`full_${i}`, images[i].full, `full_${i}.webp`);
     fd.append(`thumb_${i}`, images[i].thumb, `thumb_${i}.webp`);
@@ -144,6 +150,30 @@ export const api = {
   },
 
   cert: (itemId: number | string) => req<{ certificate: Certificate }>(`/api/cert/${itemId}`),
+
+  atelier: {
+    list: () => req<{ layouts: AtelierLayout[] }>('/api/atelier'),
+    get: (id: number | string) => req<{ layout: AtelierLayout }>(`/api/atelier/${id}`),
+    create: (body: Omit<AtelierLayout, 'id' | 'createdAt' | 'updatedAt'>) =>
+      req<{ layout: AtelierLayout }>('/api/write/atelier', { method: 'POST', body: JSON.stringify(body) }),
+    update: (id: number, body: Partial<Omit<AtelierLayout, 'id' | 'createdAt' | 'updatedAt'>>) =>
+      req<{ layout: AtelierLayout }>(`/api/write/atelier/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
+    remove: (id: number) => req<{ ok: boolean }>(`/api/write/atelier/${id}`, { method: 'DELETE' }),
+  },
+
+  shares: {
+    list: () => req<{ shares: ShareRecord[] }>('/api/write/shares'),
+    create: (body: { title: string; kind: ShareKind; targetRef: string; showPrice?: boolean }) =>
+      req<{ share: ShareRecord }>('/api/write/shares', { method: 'POST', body: JSON.stringify(body) }),
+    revoke: (id: number) => req<{ ok: boolean }>(`/api/write/shares/${id}`, { method: 'DELETE' }),
+    getPublic: (token: string) => req<SharedShowcasePayload>(`/api/s/${encodeURIComponent(token)}`),
+  },
+
+  importBackup: (payload: { boxes?: unknown[]; items?: unknown[] }) =>
+    req<{ importedBoxes: number; importedItems: number; skippedItems: number }>('/api/write/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   ai: {
     /** 传图片 dataURL，返回 AI 识别建议（需审核后手动应用） */

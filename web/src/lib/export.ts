@@ -8,7 +8,15 @@ import { fmtDate, fmtMoney } from '../hooks';
  */
 export function buildItemUpdatePayload(
   item: Item,
-  patch: Partial<{ boxId: number | null; status: ItemStatus }> = {},
+  patch: Partial<{
+    boxId: number | null;
+    status: ItemStatus;
+    quantity: number;
+    price: number | null;
+    deposit: number | null;
+    balance: number | null;
+    dueMonth: string;
+  }> = {},
 ) {
   return {
     name: item.name,
@@ -17,7 +25,11 @@ export function buildItemUpdatePayload(
     type: item.type,
     status: patch.status ?? item.status,
     condition: item.condition,
-    price: item.price,
+    quantity: patch.quantity ?? item.quantity ?? 1,
+    price: patch.price !== undefined ? patch.price : item.price,
+    deposit: patch.deposit !== undefined ? patch.deposit : (item.deposit ?? null),
+    balance: patch.balance !== undefined ? patch.balance : (item.balance ?? null),
+    dueMonth: patch.dueMonth !== undefined ? patch.dueMonth : (item.dueMonth ?? ''),
     currency: item.currency,
     purchasedAt: item.purchasedAt,
     notes: item.notes,
@@ -59,7 +71,11 @@ export function exportItemsCsv(items: Item[], filename?: string): void {
     '类型',
     '状态',
     '成色',
-    '价格',
+    '数量',
+    '单价',
+    '定金',
+    '尾款',
+    '预计补款月',
     '币种',
     '购入日期',
     '收纳盒码',
@@ -78,7 +94,11 @@ export function exportItemsCsv(items: Item[], filename?: string): void {
     TYPE_LABEL[it.type] ?? it.type,
     STATUS_LABEL[it.status] ?? it.status,
     CONDITION_LABEL[it.condition] ?? it.condition,
+    it.quantity ?? 1,
     it.price ?? '',
+    it.deposit ?? '',
+    it.balance ?? '',
+    it.dueMonth ?? '',
     it.currency,
     it.purchasedAt ? it.purchasedAt.slice(0, 10) : '',
     it.box?.code ?? '',
@@ -98,10 +118,11 @@ export function exportItemsCsv(items: Item[], filename?: string): void {
 /**
  * Exports items as formatted JSON backup.
  */
-export function exportItemsJson(items: Item[], filename?: string): void {
+export function exportItemsJson(items: Item[], filename?: string, boxes?: unknown[]): void {
   const payload = {
     exportedAt: new Date().toISOString(),
     count: items.length,
+    ...(boxes ? { boxes } : {}),
     items,
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });

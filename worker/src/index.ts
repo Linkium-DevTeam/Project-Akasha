@@ -7,6 +7,7 @@ import { boxesRoutes } from './routes/boxes.js';
 import { miscRoutes, imageRoutes } from './routes/misc.js';
 import { certRoutes, chainRoutes } from './routes/cert.js';
 import { aiRoutes } from './routes/ai.js';
+import { atelierPublicRoutes, atelierWriteRoutes, sharePublicRoutes, sharesWriteRoutes } from './routes/vault.js';
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -68,6 +69,8 @@ const api = new Hono<{ Bindings: Env }>();
 api.route('/items', itemsRoutes);
 api.route('/boxes', boxesRoutes);
 api.route('/cert', certRoutes);
+api.route('/atelier', atelierPublicRoutes);
+api.route('/s', sharePublicRoutes);
 api.route('/', chainRoutes);
 api.route('/', miscRoutes);
 
@@ -77,7 +80,9 @@ api.route('/', miscRoutes);
 api.use('/write/*', fetchMetadataGuard, accessJwtGuard);
 api.route('/write/items', itemsRoutes);
 api.route('/write/boxes', boxesRoutes);
-api.route('/write', miscRoutes); // /api/write/upload /api/write/ai 之前的通用挂载
+api.route('/write/atelier', atelierWriteRoutes);
+api.route('/write/shares', sharesWriteRoutes);
+api.route('/write', miscRoutes); // /api/write/upload /api/write/ai /api/write/import 之前的通用挂载
 api.route('/write/ai', aiRoutes);
 
 // Access 验证完成的回程：允许跨站 GET 导航抵达并受 JWT 校验保护

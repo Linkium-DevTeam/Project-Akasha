@@ -34,15 +34,20 @@ export default function Insights() {
   const data = useMemo(() => {
     const list: Item[] = items.data?.items ?? [];
     const owned = list.filter((i) => i.status !== 'wished');
-    const byType = new Map<ItemType, { count: number; value: number }>();
+    const byType = new Map<ItemType, { count: number; qty: number; value: number }>();
     const byStatus = new Map<string, number>();
     const byMonth = new Map<string, number>();
-    const bySeries = new Map<string, { count: number; value: number }>();
+    const bySeries = new Map<string, { count: number; qty: number; value: number }>();
+    const preorders = list.filter((i) => i.status === 'ordered');
 
     for (const it of list) {
-      const t = byType.get(it.type) ?? { count: 0, value: 0 };
+      const qty = Math.max(1, it.quantity ?? 1);
+      const unit = it.price ?? 0;
+      const subtotal = unit * qty;
+      const t = byType.get(it.type) ?? { count: 0, qty: 0, value: 0 };
       t.count++;
-      t.value += it.price ?? 0;
+      t.qty += qty;
+      t.value += subtotal;
       byType.set(it.type, t);
       byStatus.set(it.status, (byStatus.get(it.status) ?? 0) + 1);
 
@@ -50,9 +55,10 @@ export default function Insights() {
       if (/^\d{4}-\d{2}$/.test(month)) byMonth.set(month, (byMonth.get(month) ?? 0) + 1);
 
       const key = it.series || '未填写系列';
-      const s = bySeries.get(key) ?? { count: 0, value: 0 };
+      const s = bySeries.get(key) ?? { count: 0, qty: 0, value: 0 };
       s.count++;
-      s.value += it.price ?? 0;
+      s.qty += qty;
+      s.value += subtotal;
       bySeries.set(key, s);
     }
 
@@ -64,24 +70,30 @@ export default function Insights() {
       months.push({ month: m, count: byMonth.get(m) ?? 0 });
     }
 
-    const totalValue = owned.reduce((s, i) => s + (i.price ?? 0), 0);
+    const totalValue = owned.reduce((s, i) => s + (i.price ?? 0) * (i.quantity ?? 1), 0);
+    const totalQty = list.reduce((s, i) => s + (i.quantity ?? 1), 0);
+    const ownedQty = owned.reduce((s, i) => s + (i.quantity ?? 1), 0);
+    const pendingBalance = preorders.reduce((s, i) => s + (i.balance ?? 0) * (i.quantity ?? 1), 0);
     const boxedCount = list.filter((i) => !!i.box).length;
     const sortedTypes = [...byType.entries()].sort((a, b) => b[1].count - a[1].count);
     const topSeries = [...bySeries.entries()].sort((a, b) => b[1].value - a[1].value).slice(0, 6);
 
     const rank =
-      list.length >= 60
+      totalQty >= 60
         ? '阿卡夏大图书馆长'
-        : list.length >= 25
+        : totalQty >= 25
           ? '虚实秘境守护者'
-          : list.length >= 8
+          : totalQty >= 8
             ? '星海策展人'
             : '虚无初见旅人';
 
     return {
       total: list.length,
+      totalQty,
       totalValue,
-      avg: owned.length ? totalValue / owned.length : 0,
+      pendingBalance,
+      preorders: preorders.toSorted((a, b) => (a.dueMonth || '9999').localeCompare(b.dueMonth || '9999')),
+      avg: ownedQty ? totalValue / ownedQty : 0,
       boxedCount,
       boxedPct: list.length > 0 ? Math.round((boxedCount / list.length) * 100) : 0,
       rank,
@@ -151,9 +163,18 @@ export default function Insights() {
 
       {/* 总览 */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Overview label="藏品总数" value={`${data.total} 件`} sub={`照片 ${data.images} 张`} />
-        <Overview label="总价值" value={fmtMoney(data.totalValue)} sub="已拥有部分" accent />
-        <Overview label="单件均价" value={fmtMoney(Math.round(data.avg * 100) / 100)} sub="按已拥有" />
+        <Overview
+          label="藏品总量"
+          value={`${data.total} 款`}
+          sub={`含复数 ${data.totalQty} 件 · 照片 ${data.images} 张`}
+        />
+        <Overview
+          label="馆藏总估值"
+          value={fmtMoney(data.totalValue)}
+          sub={data.pendingBalance > 0 ? `另有待补尾款 ${fmtMoney(data.pendingBalance)}` : '按单价 × 数量'}
+          accent
+        />
+        <Overview label="单件均价" value={fmtMoney(Math.round(data.avg * 100) / 100)} sub="按已拥有件数" />
         <Overview
           label="链上区块"
           value={`${chain.data?.count ?? '—'} 块`}
@@ -165,6 +186,37 @@ export default function Insights() {
           }
         />
       </div>
+
+      {/* 待补款预售清单 */}
+      {data.preorders.length > 0 && (
+        <section className="rounded-xl border border-amber-500/35 bg-[var(--surface-solid)] p-5 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-black text-[var(--ink-primary)]">
+              预售尾款待办 ({data.preorders.length} 笔)
+            </h2>
+            <span className="font-mono text-xs font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+              待补总额 {fmtMoney(data.pendingBalance)}
+            </span>
+          </div>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {data.preorders.map((p) => (
+              <Link
+                key={p.id}
+                to={`/items/${p.id}`}
+                viewTransition
+                className="flex items-center gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--surface-inset)] px-3 py-2 text-xs hover:border-[var(--border-strong)]"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-bold text-[var(--ink-primary)]">{p.name}</p>
+                  <p className="font-mono text-[10px] text-[var(--ink-muted)] tabular-nums">
+                    {p.dueMonth || '待定'} · 尾款 {fmtMoney(p.balance ?? null, p.currency)}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         {/* 类型分布 */}
